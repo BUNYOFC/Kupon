@@ -1,0 +1,169 @@
+THE COLLAPSE FILES — FILE #01: THODEX
+ElevenLabs voiceover script (~1,500 words, ~10–11 min)
+
+HOW TO RECORD
+- Paste ONE PART at a time into ElevenLabs (better quality than one giant block).
+- Export each part as MP3 or WAV, named: part0.mp3, part1.mp3 ... part6.mp3
+- "..." = natural pause. Line break between paragraphs = longer pause (I also add pauses in editing).
+- Suggested voice: deep, calm male/female narrator, "documentary" style.
+  Settings to try: Stability ~45%, Similarity ~75%, Style ~20%.
+- Don't add music — I'll add it.
+
+========================================================================
+PART 0 — HOOK
+========================================================================
+April, 2021. Turkey.
+
+That morning, hundreds of thousands of people opened the same app on their phones... just like they did every other day.
+
+But this time, they couldn't touch their money.
+
+All that was left was a short notice. The platform was down for "maintenance." Just a few days, it said.
+
+The maintenance never ended.
+
+Because by then, the company's founder... a man still in his twenties... was already gone.
+
+Two years later, a court would hand him one of the longest prison sentences ever recorded.
+
+Eleven thousand, one hundred and ninety-six years.
+
+So how did a young entrepreneur build one of Turkey's biggest crypto exchanges... and how did it all disappear overnight?
+
+This is The Collapse Files. File number one... Thodex.
+
+========================================================================
+PART 1 — THE RISE
+========================================================================
+To understand this story, you first need to understand Turkey in the late twenty-tens.
+
+The Turkish lira was losing value, fast. Prices were rising almost every month. People watched their savings shrink, and there was nothing they could do about it.
+
+Millions of people were asking the same question. How do I protect my money?
+
+And for a lot of them, the answer looked like crypto.
+
+Bitcoin had already made headlines around the world. Stories of ordinary people becoming rich overnight were everywhere. And in Turkey, interest in cryptocurrency was exploding.
+
+That's when a young entrepreneur named Faruk Fatih Özer stepped into the spotlight.
+
+His company was called Thodex. A Turkish crypto exchange that promised to make buying digital coins simple, local, and safe.
+
+And Thodex didn't act like a quiet tech startup. It went big. Massive advertising campaigns. Famous faces. Giveaways. Promotions that felt almost too generous to be real.
+
+It worked. Thodex grew into one of the biggest crypto platforms in the country, with users reportedly in the hundreds of thousands.
+
+To many of them, the young founder looked like a success story. A symbol of a new generation.
+
+But behind all that growth... there was a detail almost nobody paid attention to.
+
+And it was the first sign of what was coming.
+
+========================================================================
+PART 2 — THE CRACKS
+========================================================================
+In early 2021, the crypto market was on fire. Prices were hitting record highs, and new users were pouring into exchanges every single day.
+
+But some Thodex users started noticing strange things.
+
+Withdrawals were taking longer than usual. Some promotions offered coins at prices that didn't seem to make any sense.
+
+Let's pause here for a second. Because this is a rule you'll see in almost every collapse on this channel.
+
+If a company sells you something far below its real value, one of two things is true. Either the company is losing money... or you are the product.
+
+Think about how a scheme like this can work.
+
+As long as new money keeps flowing in, older customers can be paid. Withdrawals go through. Everything looks healthy from the outside.
+
+But the system depends on one thing. New money must never stop.
+
+And the moment it slows down... the cracks start to show.
+
+In April 2021... the cracks became impossible to hide.
+
+========================================================================
+PART 3 — THE ESCAPE
+========================================================================
+The notice appeared. Trading stopped. Withdrawals stopped.
+
+At first, many users believed it. Maybe it really was just maintenance.
+
+But hours turned into days. And then the news broke.
+
+The founder was no longer in Turkey.
+
+Police raided the company's offices. Dozens of people connected to the business were detained. An international arrest warrant was issued through Interpol.
+
+Early headlines claimed that around two billion dollars' worth of crypto had been locked inside the platform. Blockchain analysts would later put estimates even higher.
+
+But behind every number, there was a real person.
+
+People who had put in their savings. Money meant for a wedding. A new home. Their retirement. All of it frozen... behind a single message on a screen.
+
+Meanwhile, the man at the center of it all had vanished.
+
+He had fled to Albania.
+
+And for more than a year... he stayed out of reach.
+
+Then, in August 2022, Albanian police finally arrested him.
+
+But the real headline was still to come.
+
+========================================================================
+PART 4 — THE VERDICT
+========================================================================
+In April 2023, he was extradited back to Turkey.
+
+The trial began a few months later. He was charged with fraud, money laundering, and leading a criminal organization.
+
+In court, he denied the accusations. At one point, he reportedly told the judges that he was smart enough to lead any institution in the world.
+
+The court was not convinced.
+
+In September 2023, the verdict came in.
+
+Eleven thousand, one hundred and ninety-six years in prison.
+
+Prosecutors had actually asked for more than forty thousand years.
+
+So why such an unbelievable number? Because in Turkey, sentences for multiple crimes can be added together. Count after count, victim after victim... the years kept stacking up.
+
+His two siblings received the same sentence.
+
+For many victims, it was a symbolic victory. But a prison sentence couldn't bring their money back.
+
+And the story still wasn't over.
+
+In November 2025, Turkish authorities announced that he had been found dead in his prison cell. Officials said he took his own life. He was thirty-one years old.
+
+An investigation was opened.
+
+And with that... one of the strangest chapters in crypto history came to an end.
+
+========================================================================
+PART 5 — THE LESSONS
+========================================================================
+So what can we learn from File number one?
+
+Here are three rules to protect yourself.
+
+Rule one. A price far below the market isn't a gift. It's a warning.
+
+Rule two. If your withdrawals are delayed, stop. Don't deposit another cent until you get a real answer.
+
+Rule three. Not your keys, not your coins. If your money sits on an exchange, you don't truly control it. Someone else does.
+
+========================================================================
+PART 6 — OUTRO
+========================================================================
+But here's the thing.
+
+The Thodex story wasn't new. The same pattern had played out before... at one of the most celebrated tech companies in Europe.
+
+A company where almost two billion euros... simply didn't exist.
+
+File number two. Wirecard.
+
+It's on your screen right now.
