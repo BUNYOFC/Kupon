@@ -3,7 +3,7 @@
 // Six small sets live far apart on the x axis; each shot points the camera at one of them and sets its mood.
 import {makeLook} from '/cartoon/look.js';
 
-const L = makeLook({bg: '#121831', fog: '#1a2244', fogDensity: 0.04, focus: 2.0, blur: 6.5, exposure: 1.0,
+const L = makeLook({bg: '#121831', fog: '#1a2244', fogDensity: 0.04, focus: 2.0, blur: 9.5, exposure: 1.0,
                     bloom: [0.6, 0.55, 0.8], seed: 21});
 const {THREE, scene, camera, rnd, tex, line, brush, shade, paint, add, box, INK, mix, smooth, at, ease} = L;
 const FONT = '"Inter", "DejaVu Sans", sans-serif';
@@ -326,15 +326,15 @@ const phonePos = [X.phone, 0.9, 0];
 // ---------- global light; per-shot mood ----------
 const hemi = new THREE.HemisphereLight('#5a72c4', '#2a1b2e', 1.3); scene.add(hemi);
 const MOOD = {
-  room:     {fog: 0.04, hemi: 1.2, bg: '#121831'},
-  phone:    {fog: 0.0, hemi: 0.9, bg: '#121831'},
-  street:   {fog: 0.018, hemi: 1.0, bg: '#0b1338'},
-  kitchen:  {fog: 0.035, hemi: 1.3, bg: '#1d1a2a'},
-  calendar: {fog: 0.03, hemi: 1.2, bg: '#121831'},
-  office:   {fog: 0.05, hemi: 1.1, bg: '#0a0d1c'},
-  card:     {fog: 0.0, hemi: 1.0, bg: '#0d0f1a'},
+  room:     {fog: 0.15, fc: '#26305c', hemi: 1.25, bg: '#121831'},
+  phone:    {fog: 0.25, fc: '#1a2450', hemi: 0.9, bg: '#121831'},
+  street:   {fog: 0.035, fc: '#1e2a5a', hemi: 1.0, bg: '#0b1338'},
+  kitchen:  {fog: 0.14, fc: '#3a3044', hemi: 1.35, bg: '#1d1a2a'},
+  calendar: {fog: 0.12, fc: '#26305c', hemi: 1.2, bg: '#121831'},
+  office:   {fog: 0.11, fc: '#161d3c', hemi: 1.1, bg: '#0a0d1c'},
+  card:     {fog: 0.0, fc: '#0d0f1a', hemi: 1.0, bg: '#0d0f1a'},
 };
-const mood = (name) => { const m = MOOD[name]; scene.fog.density = m.fog; hemi.intensity = m.hemi; scene.background.set(m.bg); };
+const mood = (name) => { const m = MOOD[name]; scene.fog.density = m.fog; scene.fog.color.set(m.fc); hemi.intensity = m.hemi; scene.background.set(m.bg); };
 
 // POV phone shot: camera over the phone, hands at its sides, screen state by t
 function phoneShot(t, k, state) {
@@ -365,10 +365,10 @@ L.play({
        L.act(kid, {face: 'smirk', tilt: -4 + 4 * k, lean: 2, blink: t > 1.3 && t < 1.37});
      }},
     // 2–4  POV: UNDER MAINTENANCE
-    {from: 2, to: 4, fade: 0, zoom: {start: 1.1, punches: [[2.1, 0.35, 0.5]]}, focusOn: () => phonePos,
+    {from: 2, to: 4, fade: 0, zoom: {start: 1.0, creep: 0.08, punches: [[2.0, 0.5, 0.14]]}, focusOn: () => phonePos,
      camera(t, k) { phoneShot(t, k, () => ({name: 'down'})); }},
     // 4–6  close on him: confused
-    {from: 4, to: 6, zoom: {start: 1.3, punches: [[4.6, 0.25, 0.4]]}, focusOn: () => kid.position.toArray(),
+    {from: 4, to: 6, zoom: {start: 1.2, creep: 0.08, punches: [[4.5, 0.55, 0.12]]}, focusOn: () => kid.position.toArray(),
      camera(t, k) {
        mood('room');
        camera.position.set(...mix([X.room - 0.2, 1.3, 1.35], [X.room - 0.15, 1.3, 1.15], smooth(k))); camera.lookAt(X.room + 0.15, 1.3, -0.7);
@@ -377,10 +377,10 @@ L.play({
        L.act(kid, {face: t < 4.5 ? 'smirk' : 'shock', tilt: 8 * s, lean: -3 * s, blink: t > 4.45 && t < 4.52});
      }},
     // 6–8  POV: he refreshes -> loading -> maintenance again
-    {from: 6, to: 8, fade: 0, zoom: {start: 1.15, creep: 0.3}, focusOn: () => phonePos,
+    {from: 6, to: 8, fade: 0, zoom: {start: 1.1, creep: 0.1, punches: [[7.2, 0.45, 0.12]]}, focusOn: () => phonePos,
      camera(t, k) { phoneShot(t, k, (t) => t < 7.2 ? {name: 'load', spin: t * 9} : {name: 'down'}); }},
     // 8–10  outside: the whole block, crane up as windows light blue
-    {from: 8, to: 10, zoom: {start: 1.0, punches: [[9.2, 0.12, 0.6]]}, focusOn: () => [X.street, 6, -8],
+    {from: 8, to: 10, zoom: {start: 1.0, punches: [[9.0, 0.12, 0.6]]}, focusOn: () => [X.street, 6, -8],
      camera(t, k) {
        mood('street');
        camera.position.set(...mix([X.street + 0.5, 1.4, 13.5], [X.street + 0.3, 2.8, 12.0], ease(k))); camera.lookAt(X.street, 6.4, -8);
@@ -400,7 +400,7 @@ L.play({
        L.act(nana, {face: 'down', tilt: 6 - 4 * k, lean: -2, blink: t > 13.2 && t < 13.27});
      }},
     // 14–16  low on the piggy bank, her soft behind it; she looks up, worried
-    {from: 14, to: 16, zoom: {start: 1.2, punches: [[14.5, 0.25, 0.5]]}, focusOn: () => piggyAt,
+    {from: 14, to: 16, zoom: {start: 1.15, creep: 0.08, punches: [[14.9, 0.45, 0.14]]}, focusOn: () => piggyAt,
      camera(t, k) {
        mood('kitchen');
        camera.position.set(...mix([X.kitchen + 1.15, 1.08, 1.25], [X.kitchen + 1.05, 1.06, 1.05], smooth(k))); camera.lookAt(piggyAt[0] - 0.35, 1.08, piggyAt[2] - 0.3);
@@ -415,7 +415,7 @@ L.play({
        updateCalendar(t);
      }},
     // 18–20  back on him, much later: worn out, still the blue glow
-    {from: 18, to: 20, zoom: {start: 1.35, punches: [[18.0, 0.15, 0.5]]}, focusOn: () => kid.position.toArray(),
+    {from: 18, to: 20, zoom: {start: 1.25, creep: 0.08, punches: [[18.8, 0.5, 0.12]]}, focusOn: () => kid.position.toArray(),
      camera(t, k) {
        mood('room');
        camera.position.set(...mix([X.room + 0.55, 1.25, 1.4], [X.room + 0.48, 1.27, 1.2], smooth(k))); camera.lookAt(X.room + 0.15, 1.08, -0.7);
@@ -429,13 +429,13 @@ L.play({
        camera.position.set(...mix([X.office - 0.3, 1.6, 4.2], [X.office - 0.2, 1.5, 2.6], ease(k))); camera.lookAt(X.office, 0.9, -1.3);
      }},
     // 22.5–25  low on the toppled chair, the dead monitor behind
-    {from: 22.5, to: 25, zoom: {start: 1.15, punches: [[23.6, 0.2, 0.6]]}, focusOn: () => [X.office + 0.6, 0.3, -0.5],
+    {from: 22.5, to: 25, zoom: {start: 1.1, creep: 0.08, punches: [[22.6, 0.45, 0.14]]}, focusOn: () => [X.office + 0.6, 0.3, -0.5],
      camera(t, k) {
        mood('office');
        camera.position.set(...mix([X.office + 1.9, 0.75, 1.6], [X.office + 1.7, 0.72, 1.3], smooth(k))); camera.lookAt(X.office + 0.2, 0.6, -1.0);
      }},
     // 25–27.5  11,196 YEARS
-    {from: 25, to: 27.5, fade: 0.35, zoom: {start: 0.95, punches: [[25.0, 0.18, 0.25]]}, focusOn: () => [X.card, 3.2, -4],
+    {from: 25, to: 27.5, fade: 0.35, zoom: {start: 0.85, creep: 0.05, punches: [[25.0, 0.2, 0.12]]}, focusOn: () => [X.card, 3.2, -4],
      camera(t, k) { mood('card'); camera.position.set(X.card, 3.2, 3.3); camera.lookAt(X.card, 3.2, -4); }},
     // 27.5–30  title card
     {from: 27.5, to: 30, zoom: {start: 0.95, creep: 0.08}, focusOn: () => [X.card + 10, 3.2, -4],
