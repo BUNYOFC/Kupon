@@ -76,6 +76,7 @@ const profile = await mkdtemp(path.join(os.tmpdir(), 'cartoon-browser-'));
 const flags = ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--enable-gpu', '--ignore-gpu-blocklist',
   '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--window-size=1080,1920', 'about:blank'];
 if (process.platform === 'darwin') flags.splice(1, 0, '--use-angle=metal');
+if (process.env.CARTOON_SOFTWARE_GL) flags.splice(1, 0, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox');   // no GPU (cloud/CI): draw on the CPU
 const browser = spawn(chrome, flags, {stdio: 'ignore'});
 const stop = async code => { browser.kill(); server.close(); await new Promise(r => setTimeout(r, 300)); await rm(profile, {recursive: true, force: true}).catch(() => {}); process.exit(code); };
 let target;
