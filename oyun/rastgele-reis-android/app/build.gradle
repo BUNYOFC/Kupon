@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+// İmza bilgisi depoya girmeyen imza.properties dosyasından okunur (dosya, sifre, ad). Yoksa deneme anahtarı kullanılır.
+def imza = new Properties()
+def imzaDosya = rootProject.file('imza.properties')
+if (imzaDosya.exists()) imzaDosya.withInputStream { imza.load(it) }
+
+android {
+    namespace 'com.rastgelereis.oyun'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.rastgelereis.oyun'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        resourceConfigurations += ['tr']
+    }
+    signingConfigs {
+        if (imzaDosya.exists()) magaza {
+            storeFile rootProject.file(imza['dosya']); storePassword imza['sifre']; keyAlias imza['ad']; keyPassword imza['sifre']
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig imzaDosya.exists() ? signingConfigs.magaza : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+}

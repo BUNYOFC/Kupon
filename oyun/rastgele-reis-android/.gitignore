@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+# İmza anahtarı asla depoya girmez
+*.jks
+*.keystore
+imza.properties
