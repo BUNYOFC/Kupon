@@ -58,9 +58,9 @@ Sinop'tan Antalya'ya sekiz şehir seni bekliyor. ⚓
 #rastgelereis #sinop #trabzon #rize #istanbul #çanakkale #izmir #bodrum #antalya
 
 ### 6. gonderi-6-baliklar.jpg
-Hamsi mi, istavrit mi, lüfer mi, palamut mu, orkinos mu? 🐟
+Hamsi tavada mı güzel, palamut ızgarada mı? 🐟
 
-Tavada mı seversin, ızgarada mı? Büyük tartışma yorumlarda başlasın!
+Reis kararını verdi ama söylemiyor. Büyük tartışma yorumlarda başlasın!
 
 #rastgelereis #hamsi #lüfer #palamut #balık #karadeniz
 
