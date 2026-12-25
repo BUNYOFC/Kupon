@@ -58,14 +58,14 @@ Sinop'tan Antalya'ya sekiz şehir seni bekliyor. ⚓
 #rastgelereis #sinop #trabzon #rize #istanbul #çanakkale #izmir #bodrum #antalya
 
 ### 6. gonderi-6-baliklar.jpg
-Hamsi tavada mı güzel, palamut ızgarada mı? 🐟
+Tava mı, ızgara mı? 🐟
 
-Reis kararını verdi ama söylemiyor. Büyük tartışma yorumlarda başlasın!
+Büyük tartışma yorumlarda başlasın!
 
 #rastgelereis #hamsi #lüfer #palamut #balık #karadeniz
 
 ### 7. gonderi-7-kopek-baligi.jpg
-Ağına bu misafir takılsa ne yapardın? 🦈
+Arkana bakma, reis! 🦈 Ağına bu misafir takılsa ne yapardın?
 
 A) Bırakır, kaçarım
 B) Peşini bırakmam
