@@ -156,7 +156,6 @@ function flyGulls(dt){
   const t=spot?{x:spot.sd?45:W-45,y:spot.y}:rare&&rare.l>0?rare:joy>0?boat:flock||boat;
   gulls.forEach((m,i)=>{const o=time*.75*(i%2?1:-1)+i*6.283/gulls.length,q=46+i%3*13,gx=t.x+Math.cos(o)*q-m.x,gy=t.y+Math.sin(o)*q*.8-m.y,d=Math.hypot(gx,gy);
     m.a=turn(m.a,Math.atan2(gy,gx),3.4*dt);const v=62+Math.min(95,d*.9);m.x+=Math.cos(m.a)*v*dt;m.y+=Math.sin(m.a)*v*dt;m.fl+=((d>60?1:.15)-m.fl)*Math.min(1,dt*2)})}
-let cryT=0;function cry(){if(time<cryT||!gulls.length)return;cryT=time+5;[0,.17,.32].forEach((w,i)=>setTimeout(()=>{if(S.mute||!ac||ac.state!=='running')return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type='triangle';o.frequency.setValueAtTime(1250-i*70,n);o.frequency.exponentialRampToValueAtTime(820,n+.14);g.gain.setValueAtTime(.06,n);g.gain.exponentialRampToValueAtTime(.0001,n+.15);o.connect(g).connect(ac.destination);o.start();o.stop(n+.16)},w*1000))}
 const turn=(a,b,m)=>{let d=((b-a+9.4248)%6.2832+6.2832)%6.2832-3.1416;return a+Math.max(-m,Math.min(m,d))};
 function cross(a,b,c,d){const o=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return o(a,b,c)*o(a,b,d)<0&&o(c,d,a)*o(c,d,b)<0}
 function inside(p,P){let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if(a.y>p.y!==b.y>p.y&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)r=!r}return r}
@@ -174,7 +173,7 @@ function step(dt){
       if(q.l>0)for(const o of rope){const ex=q.x-o.x,ey=q.y-o.y,m=Math.hypot(ex,ey);if(m<15&&m>0){q.x+=ex/m*(15-m)*.6;q.y+=ey/m*(15-m)*.6;q.ta=Math.atan2(ey,ex)}}
       for(const o of rocks){const ex=q.x-o.x,ey=q.y-o.y,m=Math.hypot(ex,ey)||1;if(m<o.r+12){q.x=o.x+ex/m*(o.r+12);q.y=o.y+ey/m*(o.r+12)}}
       if(q.l<=0&&(q.x<-50||q.x>W+50||q.y<-50||q.y>H+50||q.l<-6))rare=null}
-  else if((rareT-=dt)<3.5&&!spot&&!endT){spot={sd:Math.random()<.5,y:R(180,H-160)};cry();if(gulls.length)tip(2,'Martılar kenara uçuyor: oradan nadir balık gelecek!')}
+  else if((rareT-=dt)<3.5&&!spot&&!endT){spot={sd:Math.random()<.5,y:R(180,H-160)};if(gulls.length)tip(2,'Martılar kenara uçuyor: oradan nadir balık gelecek!')}
   else if(rareT<0&&!endT){rareT=1e9;const L=RARE.map((f,i)=>f.port===S.port||(f.port<0&&found()>=6)?i:-1).filter(i=>i>=0),nw=L.filter(i=>!S['r'+i]),P=nw.length&&Math.random()<.7?nw:L,i=P[Math.random()*P.length|0],{sd,y:ry}=spot;spot=null;
     rare={i,x:sd?-30:W+30,y:ry,a:sd?0:3.14,ta:sd?0:3.14,tt:1.5,l:20,ph:R(0,6)};pop(W/2,H*.3,S['r'+i]?RARE[i].ad+' göründü!':'Nadir balık göründü!','#ffc93c',27);snd(880,.25);setTimeout(()=>snd(1175,.3),130)}
   if(wx==='storm'){gust=26+20*Math.sin(time*.9)+9*Math.sin(time*2.3);const gx=Math.cos(wind)*gust*dt,gy=Math.sin(wind)*gust*dt;if(started){boat.x+=gx;boat.y+=gy;for(const q of rope){q.x+=gx*.8;q.y+=gy*.8}}
@@ -230,7 +229,7 @@ function close(P){
     pop(q.x,q.y-34,f.ad+(f.free?' kayda alındı!':'!'),'#ffc93c',30);pop(q.x,q.y-8,'+'+fmt(v)+' ₺','#fffdf5',22);[523,659,784,1047].forEach((n,i)=>setTimeout(()=>snd(n,.25),i*90))}
   const got=[];let sum=0;
   for(const s of schools)s.fish=s.fish.filter(q=>{if(count<val('hold')&&inside(q,P)){got.push({x:q.x,y:q.y,a:q.a,k:s.k});hold[s.k]++;count++;sum+=FISH[s.k].p*(s.k===PT().spec?1.5:1);return false}return true});
-  nets.push({P,t:0,f:got});if(!got.length)return;teach=false;if(got.length>=12){joy=4.5;cry()}if(got.length>=25)horon=7;
+  nets.push({P,t:0,f:got});if(!got.length)return;teach=false;if(got.length>=12){joy=4.5}if(got.length>=25)horon=7;
   const b=bonus(got.length);sum*=b*sf*PT().m;earn+=sum;pop(cx,cy,got.length+' balık'+(b>1?'  x'+String(b).replace('.',','):''),b>=1.5?'#ffc93c':'#fffdf5',b>=1.5?32:24);pop(cx,cy+26,'+'+fmt(sum)+' ₺','#fffdf5',20);
   for(let i=0;i<Math.min(5,1+got.length/8);i++)setTimeout(()=>snd(420+i*110,.1),i*60);
   if(!order.done&&hold[order.k]>=order.n){order.done=true;earn+=order.pay;pop(W/2,H*.4,'Sipariş tamam! +'+fmt(order.pay)+' ₺','#ffc93c',26)}
@@ -241,31 +240,35 @@ function finish(){
   const nw=fresh.filter(f=>f.first).map(f=>RARE[f.i].ad);if(nw.length)$('res').textContent+=' Deftere yeni kayıt: '+nw.join(', ')+'!';if(up)$('res').textContent+=' '+up+' yeni yıldız, satışlar artık +%'+Math.round(starsAll()*STAR*100)+'.';if(nw.length)tab='log';
   port();
 }
-/* ---------- Müzik: özgün ezgi, 7/8 (2+2+3), kemençe benzeri ses. [derece, süre]; -1 sus ---------- */
+/* ---------- Müzik: özgün ezgi, 7/8 (2+2+3), çekilen tel sesi. [derece, süre]; -1 sus ---------- */
 const GAM=[0,2,3,5,7,9,10,12,14],EZGI={
- A:[[[4,2],[3,2],[4,3]],[[5,1],[4,1],[3,2],[2,3]],[[3,2],[2,1],[1,1],[2,3]],[[1,2],[0,2],[0,3]],[[4,2],[6,2],[5,1],[4,2]],[[5,1],[4,1],[3,2],[4,3]],[[3,1],[2,1],[3,1],[1,1],[2,1],[1,2]],[[0,4],[-1,3]]],
- B:[[[7,2],[7,2],[6,3]],[[6,1],[5,1],[4,2],[5,3]],[[5,2],[4,1],[3,1],[4,3]],[[4,1],[3,1],[2,2],[3,3]],[[2,2],[3,1],[4,1],[3,3]],[[3,1],[2,1],[1,2],[2,3]],[[1,1],[2,1],[1,1],[0,1],[1,3]],[[0,4],[-1,3]]]};
-const SIRA=[...EZGI.A,...EZGI.A,...EZGI.B,...EZGI.A,[[-1,7]],[[-1,7]]];
-const MOD={port:{u:.185,v:.8,d:.6,sea:.5},calm:{u:.175,v:.5,d:.75,sea:.6},night:{u:.26,v:.5,d:0,sea:.45},storm:{u:.155,v:.55,d:1,sea:1},horon:{u:.135,v:.85,d:1.3,sea:.6}}; // u: sekizlik süresi
+ A:[[[4,2],[3,2],[4,3]],[[5,1],[4,1],[3,2],[2,3]],[[3,2],[2,2],[2,3]],[[1,2],[0,5]],[[4,2],[6,2],[4,3]],[[5,1],[4,1],[3,2],[4,3]],[[3,2],[1,2],[1,3]],[[0,7]]],
+ B:[[[7,4],[6,3]],[[6,1],[5,1],[4,2],[5,3]],[[4,4],[-1,3]],[[4,1],[3,1],[1,2],[3,3]],[[2,2],[4,2],[2,3]],[[3,1],[2,1],[1,2],[2,3]],[[1,4],[4,3]],[[0,7]]],
+ R:[[[-1,7]],[[-1,7]],[[-1,7]],[[-1,7]]]},KOK={A:[0,5,3,0,-5,0,-2,0],B:[0,5,0,-2,3,3,-5,0],R:[0,-2,3,0]};
+const DUZEN=['R','A','A','R','B','A','R'],SIRA=DUZEN.flatMap(k=>EZGI[k]),KOKS=DUZEN.flatMap(k=>KOK[k]);
+const MOD={port:{u:.235,v:.8,d:0,sea:.3},calm:{u:.24,v:.6,d:0,sea:.38},night:{u:.32,v:.6,d:0,sea:.3},storm:{u:.2,v:.65,d:.6,sea:.7},horon:{u:.17,v:.85,d:.7,sea:.35}}; // u: sekizlik süresi, d: davul
+function tel(x,f,T=2.4){ // Karplus-Strong: gürültüyle uyarılan titreşen tel
+  const sr=x.sampleRate,P=sr/f,L=sr*T|0,b=x.createBuffer(1,L,sr),y=b.getChannelData(0),n=Math.ceil(P)+2;let e=Float32Array.from({length:n},()=>Math.random()*2-1);
+  const pas=Math.max(2,Math.round(P/26));for(let k=0;k<pas;k++)e=e.map((v,i)=>(v+e[(i+n-1)%n]+e[(i+1)%n])/3);const c=Math.round(n*.22),m=e.reduce((a,v)=>a+v,0)/n;
+  for(let i=0;i<n;i++)y[i]=e[i]-m-.8*(e[(i+n-c)%n]-m);
+  const D=P-.5,di=Math.floor(D),fr=D-di,g=Math.pow(.001,1/(f*T*1.1));let last=0;for(let i=n;i<L;i++){const v=y[i-di]*(1-fr)+y[i-di-1]*fr;y[i]=g*.5*(v+last);last=v}
+  let pk=0;for(let i=0;i<L;i++){pk=Math.max(pk,Math.abs(y[i]))}const at=sr*.004,re=sr*.25;for(let i=0;i<L;i++)y[i]*=Math.min(1,i/at)*Math.min(1,(L-i)/re)/pk;return b}
 function studio(x){ // sabit ses zinciri; test için OfflineAudioContext ile de çalışır
-  const G=(v,o)=>{const g=x.createGain();g.gain.value=v;g.connect(o);return g},F=(t,f,q,gn,o)=>{const b=x.createBiquadFilter();b.type=t;b.frequency.value=f;b.Q.value=q;b.gain.value=gn;b.connect(o);return b};
-  const cmp=x.createDynamicsCompressor();cmp.threshold.value=-16;cmp.connect(x.destination);
-  const master=G(1,cmp),mus=G(.5,master),dl=x.createDelay(1),fb=G(.28,dl),wet=G(.2,mus);dl.delayTime.value=.23;dl.connect(fb);dl.connect(wet);
-  const out=G(1,mus);out.connect(dl);const kem=F('highpass',260,.7,0,F('peaking',1150,1.4,7,F('peaking',2700,2,4,F('lowpass',3000,.6,0,out))));
-  const N=x.sampleRate*6|0,nb=x.createBuffer(1,N,x.sampleRate),a=nb.getChannelData(0);let b=0;for(let i=0;i<N;i++){b=(b+.02*(Math.random()*2-1))/1.02;a[i]=b*3.2}for(let i=0,m=x.sampleRate/2|0;i<m;i++)a[i]=a[i]*(i/m)+a[N-m+i]*(1-i/m);
-  const sea=G(0,master),lp=F('lowpass',520,.4,0,sea),am=G(.55,lp),src=x.createBufferSource();src.buffer=nb;src.loop=true;src.loopEnd=(N-(x.sampleRate/2|0))/x.sampleRate;src.connect(am);src.start();
-  for(const [f,v] of [[.13,.28],[.31,.12]]){const o=x.createOscillator(),g=G(v,am.gain);o.frequency.value=f;o.connect(g);o.start()}
-  const vib=x.createOscillator(),vg=x.createGain();vib.frequency.value=5.7;vg.gain.value=11;vib.connect(vg);vib.start();return{x,master,mus,kem,out,sea,vg,nb}}
+  const sr=x.sampleRate,G=(v,o)=>{const g=x.createGain();g.gain.value=v;g.connect(o);return g},F=(t,f,q,o)=>{const b=x.createBiquadFilter();b.type=t;b.frequency.value=f;b.Q.value=q;b.connect(o);return b};
+  const cmp=x.createDynamicsCompressor();cmp.threshold.value=-14;cmp.connect(x.destination);const master=G(1,cmp),mus=G(.5,master);
+  const ir=x.createBuffer(2,sr*1.9|0,sr);for(let c=0;c<2;c++){const a=ir.getChannelData(c);let q=0;for(let i=0;i<a.length;i++){q+=.22*(Math.random()*2-1-q);a[i]=q*Math.pow(1-i/a.length,3)}}
+  const rv=x.createConvolver();rv.buffer=ir;rv.connect(G(.55,mus));const out=F('lowpass',2600,.4,mus);out.connect(rv);
+  const N=sr*8|0,h=sr|0,nb=x.createBuffer(1,N,sr),a=nb.getChannelData(0);let b=0;for(let i=0;i<N;i++){b=(b+.02*(Math.random()*2-1))/1.02;a[i]=b*3}for(let i=0;i<h;i++)a[i]=a[i]*Math.sqrt(i/h)+a[N-h+i]*Math.sqrt(1-i/h);
+  const sea=G(0,master),lp=F('lowpass',380,.3,sea),am=G(.5,lp),src=x.createBufferSource();src.buffer=nb;src.loop=true;src.loopEnd=(N-h)/sr;src.connect(am);src.start();
+  for(const [f,v,o] of [[.11,.34,am.gain],[.11,150,lp.frequency],[.047,.12,am.gain]]){const l=x.createOscillator(),g=G(v,o);l.frequency.value=f;l.connect(g);l.start()}
+  return{x,master,mus,out,sea,tel:{}}}
 function olcu(A,t,i,M){ // bir ölçüyü t anına yerleştirir, süresini döndürür
-  const x=A.x,u=M.u,B=SIRA[i%SIRA.length],env=(v,t,d,at,o)=>{const g=x.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+at);g.gain.setValueAtTime(v*.85,t+Math.max(at,d*.7));g.gain.linearRampToValueAtTime(.0001,t+d);g.connect(o);return g},
-   osc=(ty,f,t,d,g)=>{const o=x.createOscillator();o.type=ty;o.frequency.setValueAtTime(f,t);o.connect(g);o.start(t);o.stop(t+d+.03);return o};
-  let k=0;for(const [n,l] of B){const at=t+k*u,d=l*u*.96;k+=l;if(n<0)continue;const f=440*Math.pow(2,GAM[n]/12),g=env(.17*M.v*(k-l?1:1.15),at,d,.022,A.kem);
-    for(const [m,v] of [[1,1],[.749,.42]]){const q=x.createGain();q.gain.value=v;q.connect(g);const o=osc('sawtooth',f*m,at,d,q);if(l>1)A.vg.connect(o.detune);if(l>=3){const up=440*Math.pow(2,GAM[Math.min(8,n+1)]/12)*m;o.frequency.setValueAtTime(up,at+u*.95);o.frequency.setValueAtTime(f*m,at+u*1.3)}}}
-  // dem sesi ve tıngırtı
-  const D=7*u;osc('triangle',110,t,D,env(.10*M.v,t,D,.12,A.out));osc('triangle',165,t,D,env(.045*M.v,t,D,.12,A.out));
-  const root=[110,110,98,110,130.8,98,98,110][i%8];for(const [p,m] of [[0,1],[2,2],[4,1.5]]){const g=x.createGain(),w=t+p*u;g.gain.setValueAtTime(.12*M.v,w);g.gain.exponentialRampToValueAtTime(.0001,w+.32);g.connect(A.out);osc('triangle',root*m*2,w,.33,g)}
-  if(M.d)for(const [p,v,f] of [[0,.42,95],[2,.16,170],[4,.3,110],[6,.13,180]]){const w=t+p*u,g=x.createGain();g.gain.setValueAtTime(v*M.d,w);g.gain.exponentialRampToValueAtTime(.0001,w+.16);g.connect(A.mus);const o=osc('sine',f,w,.17,g);o.frequency.exponentialRampToValueAtTime(f*.5,w+.13)}
-  return D}
+  const x=A.x,u=M.u,n=i%SIRA.length,
+   cal=(semi,at,v)=>{const q=x.createBufferSource(),g=x.createGain();q.buffer=A.tel[semi]??=tel(x,110*Math.pow(2,semi/12));g.gain.value=v*M.v;q.connect(g);g.connect(A.out);q.start(Math.max(t,at+Math.random()*.012))};
+  let k=0;for(const [d,l] of SIRA[n]){if(d>=0){const at=t+k*u;cal(12+GAM[d],at,k?.42:.5);if(l>=5)cal(GAM[d],at+u*2,.2)}k+=l}
+  const r=KOKS[n];cal(r,t,.42);cal(r+7,t+2*u,.17);cal(r+12,t+4*u,.2);if(n%2)cal(r+7,t+5.5*u,.12);
+  if(M.d)for(const [p,v,f] of [[0,.5,82],[4,.32,96]]){const w=t+p*u,g=x.createGain(),o=x.createOscillator();g.gain.setValueAtTime(.0001,w);g.gain.linearRampToValueAtTime(v*M.d,w+.006);g.gain.exponentialRampToValueAtTime(.0001,w+.24);g.connect(A.mus);o.frequency.setValueAtTime(f,w);o.frequency.exponentialRampToValueAtTime(f*.6,w+.2);o.connect(g);o.start(w);o.stop(w+.26)}
+  return 7*u}
 let STU,nxt=0,bar=0,horon=0;
 const mood=()=>!on||titleOn?'port':horon>0&&wx!=='night'?'horon':wx;
 function music(){
@@ -273,7 +276,11 @@ function music(){
   STU.master.gain.setTargetAtTime(S.mute?0:1,n,.08);STU.mus.gain.setTargetAtTime(S.nomus?0:.5,n,.12);STU.sea.gain.setTargetAtTime(M.sea,n,.8);
   if(S.mute||S.nomus){nxt=0;return}if(!nxt||nxt<n){nxt=n+.12}while(nxt<n+.5)nxt+=olcu(STU,nxt,bar++,MOD[mood()])}
 setInterval(music,150);
-let ac;function snd(f,d,type='triangle'){if(S.mute||!ac||ac.state!=='running')return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
+let ac;const PES=[0,3,5,7,10];
+function snd(f,d,type){ // tiz sesler ezgiyle uyumlu en yakın tele oturur; 'sawtooth' uyarı ve gök gürültüsüdür
+  if(S.mute||!ac||ac.state!=='running')return;STU??=studio(ac);const t=ac.currentTime,g=ac.createGain();g.connect(STU.master);
+  if(type==='sawtooth'||f<200){const o=ac.createOscillator();o.frequency.setValueAtTime(Math.max(70,f),t);o.frequency.exponentialRampToValueAtTime(48,t+d+.15);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.3,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d+.2);o.connect(g);o.start();o.stop(t+d+.25);return}
+  const m=Math.round(12*Math.log2(f/110)),o=Math.floor(m/12),k=o*12+PES.reduce((a,p)=>Math.abs(p-(m-o*12))<Math.abs(a-(m-o*12))?p:a),q=ac.createBufferSource();q.buffer=STU.tel[k]??=tel(ac,110*Math.pow(2,k/12),1.2);g.gain.value=.4;q.connect(g);q.start()}
 
 /* ---------- Çizim ---------- */
 const cv=$('sea'),c=cv.getContext('2d');
