@@ -44,6 +44,10 @@ p{margin:0}
 #dlg{position:fixed;inset:0;background:#04222eb8;display:grid;place-items:center;padding:16px;overflow:auto}#dlg>div{background:var(--foam);color:var(--deep);border-radius:18px;padding:18px;width:100%;max-width:440px;display:grid;gap:14px}
 #dlg h2{margin:0;font-size:28px;line-height:1.1}#db{display:grid;gap:12px}.how{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:center}.how canvas{width:72px;height:72px;border-radius:12px}.how b{font-size:18px;font-weight:800}
 #dx{display:flex;gap:10px}#dx button{flex:1;min-height:50px;border-radius:12px;background:var(--deep);color:var(--foam);font-weight:800}#dx .bad{background:var(--red)}
+#load{position:fixed;inset:0;z-index:9;background:radial-gradient(circle at 50% 38%,#19a9a9,#0a6f80 55%,#063c4b);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;transition:opacity .45s,visibility .45s}
+#load.ok{opacity:0;visibility:hidden;pointer-events:none}#load svg{width:min(66vw,44vh,290px);overflow:visible;margin-bottom:14px}#load b{font-size:40px;font-weight:800;line-height:1.1}#load p{font-size:18px}#load span{font-size:22px;font-weight:800;color:var(--sun)}
+#lf use{animation:yuz 1.5s ease-in-out infinite alternate}#lf use:nth-child(3n){animation-delay:-.6s}#lf use:nth-child(3n+1){animation-delay:-1.1s}@keyframes yuz{to{translate:7px -2px}}
+@media(prefers-reduced-motion:reduce){#lf use{animation:none}#load{transition:none}}
 #tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:#07434f;border-radius:12px;padding:4px}
 #tabs button{min-height:44px;padding:0 2px;font-size:clamp(14px,4vw,17px);border-radius:9px;background:none;font-weight:800}#tabs [aria-selected=true]{background:var(--foam);color:var(--deep)}
 #shop.wide{grid-template-columns:minmax(0,1fr)}#shop.wide button{grid-template-columns:84px minmax(0,1fr) auto;gap:12px;align-items:center}#shop canvas{width:84px;height:62px;border-radius:5px;display:block}#shop.wide span{display:grid;gap:2px}
@@ -56,6 +60,12 @@ p{margin:0}
 #go{background:var(--red);font-weight:800;font-size:22px;min-height:58px;border-radius:12px;box-shadow:0 4px 0 #8f1a17;position:sticky;bottom:12px}
 @media(min-width:700px){#shop{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style></head><body>
+<div id="load" role="progressbar" aria-label="Yükleniyor" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 240 240" aria-hidden="true">
+<defs><g id="hf"><path d="M-13 0l-6-5 2 5-2 5z" fill="#d9f1fa"/><path d="M15 0C9-5-6-5-14-1v2C-6 5 9 5 15 0z" fill="#fff"/><path d="M13 0C8-3-5-3-13-.6v1.2C-5 3 8 3 13 0z" fill="#0f3f74"/></g></defs>
+<circle cx="120" cy="120" r="96" fill="none" stroke="#ffffff30" stroke-width="3" stroke-dasharray="7 8"/><g id="lf"><use href="#hf" transform="translate(92 86) rotate(-14)"/><use href="#hf" transform="translate(128 80) rotate(-8)"/><use href="#hf" transform="translate(154 98) rotate(-16)"/><use href="#hf" transform="translate(82 112) rotate(-10)"/><use href="#hf" transform="translate(118 108) rotate(-12)"/><use href="#hf" transform="translate(146 126) rotate(-8)"/><use href="#hf" transform="translate(94 138) rotate(-16)"/><use href="#hf" transform="translate(126 146) rotate(-10)"/><use href="#hf" transform="translate(156 152) rotate(-14)"/><use href="#hf" transform="translate(104 166) rotate(-8)"/></g>
+<circle id="lr" cx="120" cy="120" r="96" fill="#fffdf500" stroke="#fffdf5" stroke-width="4" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 120 120)"/>
+<g id="lb" transform="rotate(0 120 120)"><g transform="translate(120 24)"><path d="M26 0Q12-12-20-9V9Q12 12 26 0z" fill="#d9322b"/><path d="M21 0Q10-9-17-7V7Q10 9 21 0z" fill="#fffdf5"/><path d="M17 0Q8-7-14-5V5Q8 7 17 0z" fill="#c98d52"/><rect x="-11" y="-5" width="12" height="10" rx="2" fill="#1d5f9e"/><rect x="-9.500" y="-3.500" width="7" height="7" rx="1" fill="#fffdf5"/></g></g></svg>
+<b>Hamsi Akını</b><p id="lt">Ağlar hazırlanıyor</p><span id="lp">%0</span></div>
 <canvas id="sea" aria-label="Deniz"></canvas>
 <div id="hud" hidden><div><div><b id="t"></b><div class="bar"><i id="tb"></i></div></div><div><b id="h"></b><div class="bar"><i id="hb"></i></div></div></div><button id="home">Limana dön</button></div>
 <div id="order" hidden><p><span id="ot"></span><em id="oe"></em></p><div class="bar" id="obar"><i id="ob"></i></div></div>
@@ -247,8 +257,9 @@ const GAM=[0,2,3,5,7,9,10,12,14],EZGI={
  R:[[[-1,7]],[[-1,7]],[[-1,7]],[[-1,7]]]},KOK={A:[0,5,3,0,-5,0,-2,0],B:[0,5,0,-2,3,3,-5,0],R:[0,-2,3,0]};
 const DUZEN=['R','A','A','R','B','A','R'],SIRA=DUZEN.flatMap(k=>EZGI[k]),KOKS=DUZEN.flatMap(k=>KOK[k]);
 const MOD={port:{u:.235,v:.8,d:0,sea:.3},calm:{u:.24,v:.6,d:0,sea:.38},night:{u:.32,v:.6,d:0,sea:.3},storm:{u:.2,v:.65,d:.6,sea:.7},horon:{u:.17,v:.85,d:.7,sea:.35}}; // u: sekizlik süresi, d: davul
-function tel(x,f,T=2.4){ // Karplus-Strong: gürültüyle uyarılan titreşen tel
-  const sr=x.sampleRate,P=sr/f,L=sr*T|0,b=x.createBuffer(1,L,sr),y=b.getChannelData(0),n=Math.ceil(P)+2;let e=Float32Array.from({length:n},()=>Math.random()*2-1);
+const TEL={},HZ=k=>110*Math.pow(2,k/12),telAl=k=>TEL[k]??=tel(HZ(k));
+function tel(f){ // Karplus-Strong: gürültüyle uyarılan titreşen tel
+  const sr=44100,T=f>470?1.4:2.4,P=sr/f,L=sr*T|0,b=new AudioBuffer({length:L,numberOfChannels:1,sampleRate:sr}),y=b.getChannelData(0),n=Math.ceil(P)+2;let e=Float32Array.from({length:n},()=>Math.random()*2-1);
   const pas=Math.max(2,Math.round(P/26));for(let k=0;k<pas;k++)e=e.map((v,i)=>(v+e[(i+n-1)%n]+e[(i+1)%n])/3);const c=Math.round(n*.22),m=e.reduce((a,v)=>a+v,0)/n;
   for(let i=0;i<n;i++)y[i]=e[i]-m-.8*(e[(i+n-c)%n]-m);
   const D=P-.5,di=Math.floor(D),fr=D-di,g=Math.pow(.001,1/(f*T*1.1));let last=0;for(let i=n;i<L;i++){const v=y[i-di]*(1-fr)+y[i-di-1]*fr;y[i]=g*.5*(v+last);last=v}
@@ -261,10 +272,10 @@ function studio(x){ // sabit ses zinciri; test için OfflineAudioContext ile de 
   const N=sr*8|0,h=sr|0,nb=x.createBuffer(1,N,sr),a=nb.getChannelData(0);let b=0;for(let i=0;i<N;i++){b=(b+.02*(Math.random()*2-1))/1.02;a[i]=b*3}for(let i=0;i<h;i++)a[i]=a[i]*Math.sqrt(i/h)+a[N-h+i]*Math.sqrt(1-i/h);
   const sea=G(0,master),lp=F('lowpass',380,.3,sea),am=G(.5,lp),src=x.createBufferSource();src.buffer=nb;src.loop=true;src.loopEnd=(N-h)/sr;src.connect(am);src.start();
   for(const [f,v,o] of [[.11,.34,am.gain],[.11,150,lp.frequency],[.047,.12,am.gain]]){const l=x.createOscillator(),g=G(v,o);l.frequency.value=f;l.connect(g);l.start()}
-  return{x,master,mus,out,sea,tel:{}}}
+  return{x,master,mus,out,sea}}
 function olcu(A,t,i,M){ // bir ölçüyü t anına yerleştirir, süresini döndürür
   const x=A.x,u=M.u,n=i%SIRA.length,
-   cal=(semi,at,v)=>{const q=x.createBufferSource(),g=x.createGain();q.buffer=A.tel[semi]??=tel(x,110*Math.pow(2,semi/12));g.gain.value=v*M.v;q.connect(g);g.connect(A.out);q.start(Math.max(t,at+Math.random()*.012))};
+   cal=(semi,at,v)=>{const q=x.createBufferSource(),g=x.createGain();q.buffer=telAl(semi);g.gain.value=v*M.v;q.connect(g);g.connect(A.out);q.start(Math.max(t,at+Math.random()*.012))};
   let k=0;for(const [d,l] of SIRA[n]){if(d>=0){const at=t+k*u;cal(12+GAM[d],at,k?.42:.5);if(l>=5)cal(GAM[d],at+u*2,.2)}k+=l}
   const r=KOKS[n];cal(r,t,.42);cal(r+7,t+2*u,.17);cal(r+12,t+4*u,.2);if(n%2)cal(r+7,t+5.5*u,.12);
   if(M.d)for(const [p,v,f] of [[0,.5,82],[4,.32,96]]){const w=t+p*u,g=x.createGain(),o=x.createOscillator();g.gain.setValueAtTime(.0001,w);g.gain.linearRampToValueAtTime(v*M.d,w+.006);g.gain.exponentialRampToValueAtTime(.0001,w+.24);g.connect(A.mus);o.frequency.setValueAtTime(f,w);o.frequency.exponentialRampToValueAtTime(f*.6,w+.2);o.connect(g);o.start(w);o.stop(w+.26)}
@@ -280,7 +291,7 @@ let ac;const PES=[0,3,5,7,10];
 function snd(f,d,type){ // tiz sesler ezgiyle uyumlu en yakın tele oturur; 'sawtooth' uyarı ve gök gürültüsüdür
   if(S.mute||!ac||ac.state!=='running')return;STU??=studio(ac);const t=ac.currentTime,g=ac.createGain();g.connect(STU.master);
   if(type==='sawtooth'||f<200){const o=ac.createOscillator();o.frequency.setValueAtTime(Math.max(70,f),t);o.frequency.exponentialRampToValueAtTime(48,t+d+.15);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.3,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d+.2);o.connect(g);o.start();o.stop(t+d+.25);return}
-  const m=Math.round(12*Math.log2(f/110)),o=Math.floor(m/12),k=o*12+PES.reduce((a,p)=>Math.abs(p-(m-o*12))<Math.abs(a-(m-o*12))?p:a),q=ac.createBufferSource();q.buffer=STU.tel[k]??=tel(ac,110*Math.pow(2,k/12),1.2);g.gain.value=.4;q.connect(g);q.start()}
+  const m=Math.round(12*Math.log2(f/110)),o=Math.floor(m/12),k=o*12+PES.reduce((a,p)=>Math.abs(p-(m-o*12))<Math.abs(a-(m-o*12))?p:a),q=ac.createBufferSource();q.buffer=telAl(k);g.gain.value=.4;q.connect(g);q.start()}
 
 /* ---------- Çizim ---------- */
 const cv=$('sea'),c=cv.getContext('2d');
@@ -538,6 +549,15 @@ let last=0;function frame(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;
   if(titleOn&&!hidden)drawTitle(t/1000);
   requestAnimationFrame(frame)}
 const DEF={...S},INTRO='Tekneyi sürükle. Arkandaki ağla sürünün etrafında halka çiz; halka kapanınca içindeki balıklar senin.';
-function start(d){let o=null;try{o=JSON.parse(localStorage.getItem(KEY))}catch{}S=clean(d?.S||o);size();newTrip();$('res').textContent=S.caught?'Hoş geldin kaptan.':INTRO;port();showTitle();document.fonts?.ready.then(scene);addEventListener('resize',size);requestAnimationFrame(frame)}
+function start(d){let o=null;try{o=JSON.parse(localStorage.getItem(KEY))}catch{}S=clean(d?.S||o);size();newTrip();$('res').textContent=S.caught?'Hoş geldin kaptan.':INTRO;port();showTitle();hazirla();addEventListener('resize',size);requestAnimationFrame(frame)}
+async function hazirla(){ // gerçek hazırlık işleri; ekran en az 1,6 sn kalır ki okunabilsin
+  const T0=performance.now(),bekle=ms=>new Promise(f=>setTimeout(f,ms)),ks=new Set();
+  SIRA.forEach((B,i)=>{const k=KOKS[i];[k,k+7,k+12].forEach(x=>ks.add(x));for(const [d,l] of B)if(d>=0){ks.add(12+GAM[d]);if(l>=5)ks.add(GAM[d])}});for(let o=1;o<4;o++)for(const p of PES)if(o*12+p>21&&o*12+p<42)ks.add(o*12+p);
+  const is=[()=>Promise.race([document.fonts?.load('800 20px "Baloo 2"'),bekle(2500)]),...[...ks].map(k=>()=>telAl(k))],yazi=['Ağlar hazırlanıyor','Mazot dolduruluyor','Martılar uyandırılıyor','Denize açılıyoruz'];let n=0,g=0;
+  const ciz=()=>{g=Math.max(g,Math.min(n/is.length,(performance.now()-T0)/1600));const y=Math.round(g*100);$('lr').setAttribute('stroke-dasharray',g*100+' 100');$('lb').setAttribute('transform','rotate('+g*360+' 120 120)');$('lp').textContent='%'+y;$('load').setAttribute('aria-valuenow',y);const m=yazi[Math.min(3,g*4|0)];if($('lt').textContent!==m)$('lt').textContent=m};
+  const tik=setInterval(ciz,16);
+  for(const f of is){try{await f()}catch{}n++;await bekle(0)}
+  while(performance.now()-T0<1600)await bekle(20);clearInterval(tik);ciz();$('lr').setAttribute('fill','#fffdf530');await bekle(260);$('load').className='ok';scene();
+}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));hot?.ready?hot.ready(start):start(hot?.data);
 </script></body></html>
