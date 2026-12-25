@@ -1,0 +1,1 @@
+<resources xmlns:tools="http://schemas.android.com/tools"><style name="Oyun" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/deniz</item><item name="android:colorAccent">#FFC93C</item><item name="android:forceDarkAllowed" tools:targetApi="29">false</item></style></resources>
