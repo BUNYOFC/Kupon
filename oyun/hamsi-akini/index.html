@@ -560,7 +560,7 @@ function draw(){
     c.strokeStyle='#ffc4dd';c.lineWidth=1.5;c.beginPath();for(let i=0;i<8;i++){const b=i*.785+j.ph;c.moveTo(j.x+Math.cos(b)*r*.3,j.y+Math.sin(b)*r*.3);c.lineTo(j.x+Math.cos(b)*r*.68,j.y+Math.sin(b)*r*.68)}c.stroke();c.fillStyle='#ffffffb0';c.beginPath();c.ellipse(j.x-5,j.y-6,3.4,2,-.6,0,7);c.fill()}
   for(const n of nets){const k=n.bad?1:1-n.t*n.t,hb=n.kim||boat,m=p=>({x:hb.x+(p.x-hb.x)*k,y:hb.y+(p.y-hb.y)*k}),P=n.P.map(m);c.globalAlpha=n.bad?1-n.t:1;c.save();path(P);c.closePath();c.fillStyle=n.bad?'#e8628f66':'#fffdf540';c.fill();c.strokeStyle=n.bad?'#ffc2d6':'#fffdf5';c.lineWidth=3;c.stroke();c.clip();
     c.lineWidth=.8;const xs=P.map(p=>p.x),ys=P.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),h=y1-y0,g=Math.max(3,10*k);c.beginPath();for(let x=x0-h;x<x1+h;x+=g){c.moveTo(x,y0);c.lineTo(x+h,y1);c.moveTo(x,y0);c.lineTo(x-h,y1)}c.stroke();c.restore();
-    for(const f of n.f){const p=m(f);stamp(SP[f.k][(time*22+f.x|0)%NF],p.x,p.y,f.a)}c.globalAlpha=1}
+    for(const f of n.f){const p=m(f);stamp(SP[f.k][wr(time*22+f.x|0,NF)],p.x,p.y,f.a)}c.globalAlpha=1}
   if(rope.length>1){path([...rope,boat]);c.lineJoin='round';c.strokeStyle='#07434f55';c.lineWidth=5;c.stroke();c.strokeStyle='#fffdf5';c.lineWidth=2.4;c.stroke();c.fillStyle='#d9322b';for(let i=rope.length-1;i>=0;i-=5){c.beginPath();c.arc(rope[i].x,rope[i].y,3.2,0,7);c.fill()}
     c.fillStyle='#ffc93c';c.beginPath();c.arc(rope[0].x,rope[0].y,5,0,7);c.fill()}
   // halka kapanmak üzereyse köprü çizgisi
