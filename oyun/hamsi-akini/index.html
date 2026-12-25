@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>Hamsi Akını</title>
+<meta name="claude:search" content="Hamsi Akını is a Turkish-language arcade fishing game seen from above. The player steers a small Black Sea boat by dragging, closes loops with the net trailing behind it to encircle schools of fish, avoids jellyfish, then sells the catch and buys upgrades at the harbour. Turquoise sea, red and white boat. Also: loop-drawing fishing game, net casting, incremental fishing.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap">
+<style>
+:root{color-scheme:light;--sea:#0c8f98;--deep:#07434f;--red:#d9322b;--foam:#fffdf5;--sun:#ffc93c}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--sea);color:var(--foam);font:600 16px/1.25 "Baloo 2",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;border:0;cursor:pointer;touch-action:manipulation;color:inherit}
+button:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+#sea{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#hud{position:fixed;inset:12px 16px auto;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+#hud>div{flex:1;background:#07434fcc;border-radius:12px;padding:5px 12px 8px;font-size:14px}
+#hud b{white-space:nowrap;font-size:clamp(15px,4.3vw,20px);font-weight:800;display:block;line-height:1.15}
+.bar{height:6px;border-radius:3px;background:#0004;overflow:hidden}.bar i{display:block;height:100%;background:var(--sun);transform-origin:left}
+#home{pointer-events:auto;min-height:52px;padding:0 14px;border-radius:12px;background:var(--red);font-weight:800}
+#order{position:fixed;left:16px;right:16px;bottom:14px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #07434f}
+#port{position:fixed;inset:0;background:var(--sea);overflow:auto;display:flex;flex-direction:column}
+#port[hidden],#hud[hidden],#order[hidden]{display:none}
+#scene{display:block;width:100%;height:34vh;min-height:190px;flex:none}
+#in{width:100%;max-width:860px;margin:0 auto;padding:12px 16px max(16px,env(safe-area-inset-bottom));display:grid;gap:12px}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px}
+h1{margin:0;font-size:36px;line-height:1.05;font-weight:800}#cash{font-size:30px;font-weight:800;line-height:1.05;white-space:nowrap}
+p{margin:0}
+#shop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#shop button{background:var(--foam);color:var(--deep);border-radius:6px;padding:10px 12px;text-align:left;display:grid;gap:2px;align-content:start;box-shadow:0 4px 0 #07434f55}
+#shop button:active{transform:translateY(2px)}
+#shop b{font-size:18px;font-weight:800;line-height:1.1}#shop small{font-size:14px;line-height:1.2}
+#shop em{font-style:normal;font-weight:800;color:var(--red);font-size:18px}
+#shop [aria-disabled=true]{background:#b9dcd9}#shop [aria-disabled=true] em{color:#45676b}
+#go{background:var(--red);font-weight:800;font-size:22px;min-height:58px;border-radius:12px;box-shadow:0 4px 0 #8f1a17;position:sticky;bottom:12px}
+@media(min-width:700px){#shop{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style></head><body>
+<canvas id="sea" aria-label="Deniz"></canvas>
+<div id="hud" hidden><div><b id="t"></b><div class="bar"><i id="tb"></i></div></div><div><b id="h"></b><div class="bar"><i id="hb"></i></div></div><button id="home">Limana dön</button></div>
+<div id="order" hidden></div>
+<div id="port"><canvas id="scene" aria-hidden="true"></canvas><div id="in">
+<header><h1>Hamsi Akını</h1><div id="cash"></div></header>
+<p id="res" role="status"></p><div id="shop"></div><button id="go">Denize açıl</button></div></div>
+<script>
+/* ---------- Ayarlar ---------- */
+const FISH=[ // ad, fiyat, boy, hız, sürü, sırt, karın
+ {ad:'hamsi',p:2,s:7,v:42,n:[16,26],c:'#2f5f8f',b:'#d7e8ee'},
+ {ad:'istavrit',p:5,s:9,v:50,n:[12,18],c:'#4f7a4a',b:'#e9e6c4'},
+ {ad:'lüfer',p:15,s:13,v:66,n:[7,11],c:'#24526b',b:'#b8d3dc'},
+ {ad:'palamut',p:42,s:18,v:78,n:[5,8],c:'#1d3a66',b:'#e4ecef'},
+ {ad:'orkinos',p:190,s:29,v:92,n:[2,4],c:'#14284a',b:'#f4d264'}];
+const UP={
+ rope:{ad:'Ağ boyu',c:40,g:1.6,max:12,v:l=>580+l*45,t:l=>(580+l*45)/10+' m ağ'},
+ motor:{ad:'Motor',c:50,g:1.65,max:10,v:l=>155+l*12,t:l=>Math.round((155+l*12)/12)+' knot'},
+ hold:{ad:'Ambar',c:45,g:1.6,max:14,v:l=>45+l*16,t:l=>45+l*16+' balık'},
+ fuel:{ad:'Mazot',c:60,g:1.7,max:10,v:l=>40+l*5,t:l=>40+l*5+' saniye'},
+ zone:{ad:'Av sahası',c:130,g:2.15,max:8,v:l=>l,t:l=>['Kıyı: hamsi','İstavrit gelir','Bol istavrit','Lüfer gelir','Bol lüfer','Palamut gelir','Bol palamut','Orkinos gelir','Orkinos yatağı'][l]},
+ sale:{ad:'Mezat',c:120,g:2,max:12,v:l=>1+l*.15,t:l=>'Fiyat +%'+l*15}};
+const MIX=[[1],[.7,.3],[.45,.55],[.35,.4,.25],[.2,.35,.45],[.15,.3,.35,.2],[.1,.2,.3,.4],[.1,.15,.3,.33,.12],[.05,.1,.25,.35,.25]];
+const KEY='hamsi-akini-1',bonus=n=>n>=40?2:n>=25?1.5:n>=12?1.2:1;
+let S={cash:0,day:1,rope:0,motor:0,hold:0,fuel:0,zone:0,sale:0,caught:0};
+const clean=o=>{const r={...S};for(const k in S)if(Number.isFinite(o?.[k])&&o[k]>=0)r[k]=UP[k]?Math.min(UP[k].max,o[k]|0):o[k];r.day=Math.max(1,r.day);return r};
+const val=k=>UP[k].v(S[k]),price=k=>S[k]>=UP[k].max?Infinity:Math.round(UP[k].c*Math.pow(UP[k].g,S[k]));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const $=i=>document.getElementById(i),R=(a,b)=>a+Math.random()*(b-a),fmt=n=>Math.round(n).toLocaleString('tr-TR');
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---------- Deniz: ekran ne olursa olsun alan ~420.000 birim² ---------- */
+let W=440,H=950,K=1,dpr=1,on=false,time=0,left=0,tear=0,boat,aim,rope,schools=[],jelly=[],pops=[],nets=[],hold,count,earn,order,endT=0;
+function pickKind(){let r=Math.random(),m=MIX[S.zone];for(let i=0;i<m.length;i++)if((r-=m[i])<0)return i;return 0}
+function school(edge){
+  const k=pickKind(),f=FISH[k],n=Math.round(R(...f.n)),a=R(0,6.28);let x=R(50,W-50),y=R(110,H-70);
+  if(edge){if(Math.random()<.5)x=Math.random()<.5?-60:W+60;else y=Math.random()<.5?-60:H+60}
+  const sp=f.s*Math.sqrt(n)*.85;
+  schools.push({k,x,y,a,ta:a,tt:0,fish:Array.from({length:n},()=>{const q=R(0,6.28),d=Math.sqrt(Math.random())*sp;return{ox:Math.cos(q)*d*1.3,oy:Math.sin(q)*d*.8,x:x+Math.cos(q)*d,y:y+Math.sin(q)*d,a,ph:R(0,6)}})});
+}
+function newTrip(){
+  boat={x:W/2,y:H*.6,a:-1.57};aim=null;rope=[];schools=[];nets=[];pops=[];hold=FISH.map(()=>0);count=0;earn=0;tear=0;endT=0;left=val('fuel');
+  for(let i=0;i<7;i++)school();
+  jelly=Array.from({length:Math.min(9,2+(S.day/3|0))},()=>{let x,y;do{x=R(30,W-30);y=R(100,H-60)}while(Math.hypot(x-boat.x,y-boat.y)<110);return{x,y,a:R(0,6.28),ph:R(0,6)}});
+  const m=MIX[S.zone],k=Math.random()*Math.min(m.length,FISH.length)|0,n=Math.max(2,Math.round([22,14,8,5,2][k]*(1+S.hold*.14)));
+  order={k,n,pay:Math.round(n*FISH[k].p*1.2),done:false};
+}
+const turn=(a,b,m)=>{let d=((b-a+9.4248)%6.2832+6.2832)%6.2832-3.1416;return a+Math.max(-m,Math.min(m,d))};
+function cross(a,b,c,d){const o=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return o(a,b,c)*o(a,b,d)<0&&o(c,d,a)*o(c,d,b)<0}
+function inside(p,P){let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if(a.y>p.y!==b.y>p.y&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)r=!r}return r}
+function pop(x,y,t,c='#fffdf5',s=20){pops.push({x:Math.max(75,Math.min(W-75,x)),y,t,c,s,l:1.5})}
+function step(dt){
+  time+=dt;left-=dt;tear=Math.max(0,tear-dt);
+  // tekne
+  if(aim){const dx=aim.x-boat.x,dy=aim.y-boat.y,d=Math.hypot(dx,dy);if(d>8)boat.a=turn(boat.a,Math.atan2(dy,dx),5.2*dt)}
+  const v=aim?val('motor'):0;boat.x+=Math.cos(boat.a)*v*dt;boat.y+=Math.sin(boat.a)*v*dt;
+  boat.x=Math.max(14,Math.min(W-14,boat.x));boat.y=Math.max(84,Math.min(H-20,boat.y));
+  // ağ
+  const e=rope[rope.length-1];
+  if(!tear&&(!e||Math.hypot(e.x-boat.x,e.y-boat.y)>=6)){
+    const p={x:boat.x,y:boat.y};let hit=-1;
+    if(e)for(let i=0;i<rope.length-6;i++)if(cross(rope[i],rope[i+1],e,p)){hit=i;break}
+    rope.push(p);if(hit>=0)close(rope.slice(hit+1));
+    while(rope.length*6>val('rope'))rope.shift();
+  }
+  // balıklar
+  for(const s of schools){const f=FISH[s.k];
+    if((s.tt-=dt)<0){s.tt=R(1.2,3.5);s.ta=s.a+R(-1.3,1.3)}
+    if(s.x<40||s.x>W-40||s.y<110||s.y>H-50)s.ta=Math.atan2(H/2-s.y,W/2-s.x);
+    const bx=s.x-boat.x,by=s.y-boat.y,bd=Math.hypot(bx,by);let sp=f.v*.6;if(bd<75){s.ta=Math.atan2(by,bx);sp=f.v*1.15}
+    s.a=turn(s.a,s.ta,2.2*dt);s.x+=Math.cos(s.a)*sp*dt;s.y+=Math.sin(s.a)*sp*dt;
+    const c=Math.cos(s.a),n=Math.sin(s.a);
+    for(const q of s.fish){
+      let gx=s.x+q.ox*c-q.oy*n+Math.sin(time*1.7+q.ph)*5-q.x,gy=s.y+q.ox*n+q.oy*c+Math.cos(time*1.4+q.ph)*5-q.y,g=Math.hypot(gx,gy),u=Math.min(f.v*1.9,sp*.75+g*1.6);
+      const dx=q.x-boat.x,dy=q.y-boat.y,d=Math.hypot(dx,dy);if(d<38&&d>0){gx=dx;gy=dy;u=f.v*2}
+      q.a=turn(q.a,Math.atan2(gy,gx),(d<38?9:4.5)*dt);
+      let nx=q.x+Math.cos(q.a)*u*dt,ny=q.y+Math.sin(q.a)*u*dt;
+      for(let i=0;i<rope.length;i+=2){const ex=nx-rope[i].x,ey=ny-rope[i].y,m=Math.hypot(ex,ey);if(m<11&&m>0){nx+=ex/m*(11-m)*.6;ny+=ey/m*(11-m)*.6}}
+      q.x=nx;q.y=ny}
+  }
+  schools=schools.filter(s=>s.fish.length);
+  if(schools.length<7||schools.reduce((a,s)=>a+s.fish.length,0)<70+S.zone*3)if(schools.length<16)school(true);
+  for(const j of jelly){j.a+=R(-1,1)*dt;j.x+=Math.cos(j.a)*9*dt;j.y+=Math.sin(j.a)*9*dt;if(j.x<20||j.x>W-20||j.y<95||j.y>H-40)j.a=Math.atan2(H/2-j.y,W/2-j.x)}
+  for(const p of pops){p.l-=dt;p.y-=20*dt}pops=pops.filter(p=>p.l>0);
+  for(const n of nets)n.t+=dt*2.2;nets=nets.filter(n=>n.t<1);
+  if(endT){if((endT-=dt)<=0)finish()}else if(left<=0||count>=val('hold')){endT=1.1;pop(W/2,H/2,left<=0?'Mazot bitti!':'Ambar doldu!','#ffc93c',34)}
+}
+function close(P){
+  rope=[];if(endT)return;const cx=P.reduce((a,p)=>a+p.x,0)/P.length,cy=P.reduce((a,p)=>a+p.y,0)/P.length;
+  if(jelly.some(j=>inside(j,P))){tear=2;nets.push({P,t:0,bad:true,f:[]});pop(cx,cy,'Denizanası! Ağ yırtıldı','#ffd9e0',22);snd(150,.35,'sawtooth');return}
+  const got=[];let sum=0;
+  for(const s of schools)s.fish=s.fish.filter(q=>{if(count<val('hold')&&inside(q,P)){got.push({x:q.x,y:q.y,a:q.a,k:s.k});hold[s.k]++;count++;sum+=FISH[s.k].p;return false}return true});
+  nets.push({P,t:0,f:got});if(!got.length)return;
+  const b=bonus(got.length);sum*=b*val('sale');earn+=sum;pop(cx,cy,got.length+' balık'+(b>1?'  x'+String(b).replace('.',','):''),b>=1.5?'#ffc93c':'#fffdf5',b>=1.5?32:24);pop(cx,cy+26,'+'+fmt(sum)+' ₺','#fffdf5',20);
+  for(let i=0;i<Math.min(5,1+got.length/8);i++)setTimeout(()=>snd(420+i*110,.1),i*60);
+  if(!order.done&&hold[order.k]>=order.n){order.done=true;earn+=order.pay;pop(W/2,H*.4,'Sipariş tamam! +'+fmt(order.pay)+' ₺','#ffc93c',26)}
+}
+function finish(){
+  if(!on)return;on=false;S.cash+=Math.round(earn);S.caught+=count;S.day++;save();
+  $('res').textContent=count?'Satış: '+hold.map((n,i)=>n?n+' '+FISH[i].ad:'').filter(Boolean).join(', ')+'. Kazanç '+fmt(earn)+' ₺'+(order.done?', sipariş primi dahil.':'.'):'Bugün ağ boş çıktı. Balıkların etrafında dönüp ağı kendi üstüne kapat.';
+  port();
+}
+let ac;function snd(f,d,type='triangle'){if(!ac||ac.state!=='running')return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.06,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
+
+/* ---------- Çizim ---------- */
+const cv=$('sea'),c=cv.getContext('2d');
+function fishArt(g,f,x,y,a,w,s=f.s){g.save();g.translate(x,y);g.rotate(a);g.scale(s/10,s/10);
+  g.fillStyle='#07434f38';g.beginPath();g.ellipse(-1,5,11,3.4,0,0,7);g.fill();
+  g.fillStyle=f.c;g.beginPath();g.moveTo(-8,0);g.lineTo(-15,-5+w);g.lineTo(-13,w*.7);g.lineTo(-15,5+w);g.fill();
+  g.beginPath();g.moveTo(1,-3);g.lineTo(-4,-7);g.lineTo(-4,0);g.lineTo(-4,7);g.lineTo(1,3);g.fill();
+  g.beginPath();g.ellipse(0,0,11,4,0,0,7);g.fill();g.fillStyle=f.b;g.beginPath();g.ellipse(1,1.7,9,1.7,0,0,7);g.fill();
+  g.fillStyle='#fff';g.beginPath();g.arc(7,-1.3,1.4,0,7);g.fill();g.fillStyle='#10222b';g.beginPath();g.arc(7.4,-1.3,.8,0,7);g.fill();g.restore()}
+const SP=FISH.map(f=>[-1.6,1.6].map(w=>{const o=document.createElement('canvas'),k=f.s/10*3;o.width=o.height=34*k;const g=o.getContext('2d');fishArt(g,f,o.width/2,o.height/2,0,w,f.s*3);return o}));
+let bg;function seaBg(){
+  bg=document.createElement('canvas');bg.width=cv.width;bg.height=cv.height;const g=bg.getContext('2d');g.scale(K*dpr,K*dpr);
+  const q=g.createLinearGradient(0,0,W*.4,H);q.addColorStop(0,'#19b3b1');q.addColorStop(1,'#0a7486');g.fillStyle=q;g.fillRect(0,0,W,H);
+  let s=77;const n=()=>(s=s*16807%2147483647)/2147483647;
+  for(let i=0;i<9;i++){g.fillStyle=i%2?'#0a6c7e40':'#3fd0c42e';g.beginPath();const x=n()*W,y=n()*H,r=60+n()*90;for(let a=0;a<=6.3;a+=.7)g.lineTo(x+Math.cos(a)*r*(.7+n()*.5),y+Math.sin(a)*r*.6*(.7+n()*.5));g.fill()}}
+function takasi(x,y,a){c.save();c.translate(x,y);c.rotate(a);
+  c.fillStyle='#07434f55';c.beginPath();c.ellipse(-2,5,21,9,0,0,7);c.fill();
+  const hull=(k,f)=>{c.fillStyle=f;c.beginPath();c.moveTo(22*k,0);c.quadraticCurveTo(10*k,-10*k,-17*k,-7.5*k);c.lineTo(-17*k,7.5*k);c.quadraticCurveTo(10*k,10*k,22*k,0);c.fill()};
+  hull(1,'#d9322b');hull(.86,'#fffdf5');hull(.72,'#c98d52');
+  c.strokeStyle='#a26d3a';c.lineWidth=.8;c.beginPath();for(const o of [-3,0,3]){c.moveTo(-11,o);c.lineTo(11,o)}c.stroke();
+  c.fillStyle='#1d5f9e';c.beginPath();c.roundRect(-9,-4.5,10,9,1.5);c.fill();c.fillStyle='#fffdf5';c.beginPath();c.roundRect(-8,-3.5,6.5,7,1);c.fill();c.fillStyle='#a8e0ea';c.fillRect(-.6,-3.3,1.4,6.6);
+  c.fillStyle='#ffc93c';c.beginPath();c.arc(-13,0,2.4,0,7);c.fill();c.restore()}
+function path(P){c.beginPath();for(const p of P)c.lineTo(p.x,p.y)}
+function draw(){
+  c.setTransform(1,0,0,1,0,0);c.drawImage(bg,0,0);c.setTransform(K*dpr,0,0,K*dpr,0,0);
+  c.strokeStyle='#ffffff38';c.lineWidth=2;c.lineCap='round';c.beginPath();for(let i=0;i<34;i++){const x=(i*137.5+(still?0:time*5))%(W+40)-20,y=(i*i*31.7)%H,w=8+i%4*4;c.moveTo(x,y);c.quadraticCurveTo(x+w/2,y-4,x+w,y)}c.stroke();
+  const zs=1/3;for(const s of schools){const sp=SP[s.k];for(const q of s.fish){const o=sp[(time*(5+s.k)+q.ph|0)%2];c.save();c.translate(q.x,q.y);c.rotate(q.a);c.drawImage(o,-o.width*zs/2,-o.height*zs/2,o.width*zs,o.height*zs);c.restore()}}
+  for(const j of jelly){const r=13+Math.sin(time*2.4+j.ph)*1.5;c.strokeStyle='#ffc2d6';c.lineWidth=1.8;c.beginPath();for(let i=0;i<7;i++){const a=i*.898,b=a+Math.sin(time*2+i+j.ph)*.35;c.moveTo(j.x+Math.cos(a)*r*.7,j.y+Math.sin(a)*r*.7);c.lineTo(j.x+Math.cos(b)*r*1.7,j.y+Math.sin(b)*r*1.7)}c.stroke();
+    c.fillStyle='#e8628fd9';c.beginPath();c.arc(j.x,j.y,r,0,7);c.fill();c.fillStyle='#ffc2d6';for(let i=0;i<4;i++){c.beginPath();c.arc(j.x+Math.cos(i*1.57)*4.6,j.y+Math.sin(i*1.57)*4.6,3,0,7);c.fill()}}
+  for(const n of nets){const k=n.bad?1:1-n.t*n.t,m=p=>({x:boat.x+(p.x-boat.x)*k,y:boat.y+(p.y-boat.y)*k}),P=n.P.map(m);c.globalAlpha=n.bad?1-n.t:1;c.save();path(P);c.closePath();c.fillStyle=n.bad?'#e8628f66':'#fffdf540';c.fill();c.strokeStyle=n.bad?'#ffc2d6':'#fffdf5';c.lineWidth=3;c.stroke();c.clip();
+    c.lineWidth=.8;const xs=P.map(p=>p.x),ys=P.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),h=y1-y0,g=Math.max(3,10*k);c.beginPath();for(let x=x0-h;x<x1+h;x+=g){c.moveTo(x,y0);c.lineTo(x+h,y1);c.moveTo(x,y0);c.lineTo(x-h,y1)}c.stroke();c.restore();
+    for(const f of n.f){const p=m(f),o=SP[f.k][(time*14|0)%2];c.save();c.translate(p.x,p.y);c.rotate(f.a);c.drawImage(o,-o.width*zs/2,-o.height*zs/2,o.width*zs,o.height*zs);c.restore()}c.globalAlpha=1}
+  if(rope.length>1){path([...rope,boat]);c.lineJoin='round';c.strokeStyle='#07434f55';c.lineWidth=5;c.stroke();c.strokeStyle='#fffdf5';c.lineWidth=2.4;c.stroke();c.fillStyle='#d9322b';for(let i=rope.length-1;i>=0;i-=5){c.beginPath();c.arc(rope[i].x,rope[i].y,3.2,0,7);c.fill()}
+    c.fillStyle='#ffc93c';c.beginPath();c.arc(rope[0].x,rope[0].y,5,0,7);c.fill()}
+  takasi(boat.x,boat.y,boat.a);
+  c.textAlign='center';c.lineJoin='round';for(const p of pops){c.globalAlpha=Math.min(1,p.l*2);c.font='800 '+p.s+'px "Baloo 2",sans-serif';const w=c.measureText(p.t).width,x=Math.max(w/2+10,Math.min(W-w/2-10,p.x));c.strokeStyle='#07434f';c.lineWidth=6;c.strokeText(p.t,x,p.y);c.fillStyle=p.c;c.fillText(p.t,x,p.y)}c.globalAlpha=1;
+}
+function scene(){ // liman resmi
+  const q=$('scene'),r=q.getBoundingClientRect(),w=r.width,h=r.height;if(!w)return;q.width=w*dpr;q.height=h*dpr;const g=q.getContext('2d');g.scale(dpr,dpr);let s=41;const n=()=>(s=s*16807%2147483647)/2147483647;
+  const sk=g.createLinearGradient(0,0,0,h);sk.addColorStop(0,'#8fd8ea');sk.addColorStop(1,'#fff0c9');g.fillStyle=sk;g.fillRect(0,0,w,h);g.fillStyle='#fffdf5';g.beginPath();g.arc(w*.8,h*.24,h*.1,0,7);g.fill();
+  [['#8cc4b0',.3,.12],['#4f9a72',.42,.1],['#2f7a55',.53,.06]].forEach(([f,b,a],i)=>{g.fillStyle=f;g.beginPath();g.moveTo(0,h);for(let x=0;x<=w+8;x+=8)g.lineTo(x,h*(b+a*Math.sin(x/(90-i*12)+i*2)+.03*Math.sin(x/23+i)));g.lineTo(w,h);g.fill()});
+  const col=['#fffdf5','#f6b26b','#e98074','#f3dc8c','#9fc9dc'];for(let x=-6,i=0;x<w;i++){const b=34+n()*20,t=h*(.13+n()*.1),y=h*.75;g.fillStyle=col[i%5];g.fillRect(x,y-t,b,t);g.fillStyle='#0000001c';g.fillRect(x+b*.72,y-t,b*.28,t);g.fillStyle='#b5402f';g.beginPath();g.moveTo(x-3,y-t);g.lineTo(x+b/2,y-t-h*.07);g.lineTo(x+b+3,y-t);g.fill();g.fillStyle='#2c5a6b';for(let k=0;k<3;k++)g.fillRect(x+6+k*b*.3,y-t+7,6,8);x+=b+3+n()*7}
+  g.fillStyle='#c9b48f';g.fillRect(0,h*.75,w,h*.07);g.fillStyle='#8d7655';g.fillRect(0,h*.8,w,h*.03);g.fillStyle='#0c8f98';g.fillRect(0,h*.83,w,h);
+  const kinds=hold&&count?hold.map((x,i)=>x?i:-1).filter(i=>i>=0):[0];kinds.forEach((k,i)=>{const x=16+i*58,y=h*.75;g.fillStyle='#e8e2d0';for(let j=0;j<9;j++)fishArt(g,FISH[k],x+9+j%5*8,y-17-(j/5|0)*4,-.5+n(),0,7);g.fillStyle='#a9743f';g.fillRect(x,y-15,50,17);g.fillStyle='#c98d52';g.fillRect(x,y-15,50,4);g.fillRect(x,y-7,50,4)});
+  const u=h/250,bx=Math.min(w-105*u,w*.68),by=h*.9;g.save();g.translate(bx,by);g.scale(u,u);
+  g.fillStyle='#fffdf5';g.beginPath();g.moveTo(-95,-42);g.quadraticCurveTo(-60,-22,0,-22);g.quadraticCurveTo(60,-24,98,-52);g.quadraticCurveTo(82,14,60,16);g.lineTo(-70,16);g.quadraticCurveTo(-90,4,-95,-42);g.fill();
+  g.fillStyle='#d9322b';g.beginPath();g.moveTo(-91,-20);g.quadraticCurveTo(0,4,91,-24);g.quadraticCurveTo(76,14,60,16);g.lineTo(-70,16);g.quadraticCurveTo(-88,2,-91,-20);g.fill();
+  g.fillStyle='#1d5f9e';g.fillRect(-52,-66,54,42);g.fillStyle='#fffdf5';g.fillRect(-58,-73,68,8);g.fillStyle='#a8e0ea';g.fillRect(-46,-59,18,15);g.fillRect(-22,-59,18,15);g.strokeStyle='#7a5230';g.lineWidth=4;g.beginPath();g.moveTo(30,-24);g.lineTo(30,-112);g.moveTo(30,-60);g.lineTo(76,-92);g.stroke();g.strokeStyle='#fffdf5';g.lineWidth=1.2;g.beginPath();g.moveTo(30,-110);g.lineTo(96,-52);g.moveTo(30,-110);g.lineTo(-90,-42);g.stroke();g.fillStyle='#ffc93c';g.beginPath();g.moveTo(30,-112);g.lineTo(54,-105);g.lineTo(30,-97);g.fill();g.restore();
+  g.fillStyle='#0c8f98';g.fillRect(0,h*.95,w,h);g.strokeStyle='#ffffff70';g.lineWidth=2;for(let x=0;x<w;x+=46){g.beginPath();g.moveTo(x,h*.95);g.quadraticCurveTo(x+11,h*.95-5,x+23,h*.95);g.stroke()}
+}
+
+/* ---------- Arayüz ---------- */
+$('shop').innerHTML=Object.keys(UP).map(k=>`<button id="u-${k}"><b>${UP[k].ad}</b><small id="n-${k}"></small><em id="p-${k}"></em></button>`).join('');
+function ui(){$('cash').textContent=fmt(S.cash)+' ₺';$('go').textContent=S.day+'. gün: denize açıl';for(const k in UP){const p=price(k),m=p===Infinity;$('n-'+k).textContent=UP[k].t(S[k])+(m?'':' → '+UP[k].t(S[k]+1));$('p-'+k).textContent=m?'Tamam':fmt(p)+' ₺';$('u-'+k).setAttribute('aria-disabled',S.cash<p)}}
+function port(){$('port').hidden=false;$('hud').hidden=$('order').hidden=true;$('port').scrollTop=0;ui();scene()}
+function buy(k){const p=price(k);if(S.cash<p)return;S.cash-=p;S[k]++;snd(620,.12);save();ui()}
+for(const k in UP)$('u-'+k).onclick=()=>buy(k);
+$('go').onclick=()=>{try{ac??=new AudioContext();ac.resume()}catch{}newTrip();on=true;$('port').hidden=true;$('hud').hidden=$('order').hidden=false;if(S.day<3)pop(W/2,H*.36,'Parmağınla sür, halkayı kapat','#fffdf5',22),pops[0].l=4};
+$('home').onclick=finish;
+let drag=false;const at=e=>{aim={x:e.clientX/K,y:e.clientY/K}};
+cv.onpointerdown=e=>{drag=true;cv.setPointerCapture(e.pointerId);at(e)};cv.onpointermove=e=>{if(drag||e.pointerType==='mouse')at(e)};cv.onpointerup=cv.onpointercancel=e=>{drag=false;if(e.pointerType!=='mouse')aim=null};
+const keys={};onkeydown=e=>{if(e.key.startsWith('Arrow')&&on){keys[e.key]=1;e.preventDefault()}};onkeyup=e=>{if(keys[e.key]){delete keys[e.key];if(!Object.keys(keys).length)aim=null}};
+let hidden=false;document.addEventListener('visibilitychange',()=>{hidden=document.hidden;aim=null;drag=false});
+function size(){const w=innerWidth,h=innerHeight,oW=W,oH=H;K=Math.sqrt(w*h/420000);W=w/K;H=h/K;dpr=Math.min(2,devicePixelRatio||1);cv.width=w*dpr;cv.height=h*dpr;
+  const m=p=>{p.x*=W/oW;p.y*=H/oH};if(boat){m(boat);jelly.forEach(m);schools.forEach(s=>{m(s);s.fish.forEach(m)});rope=[]}seaBg();if(!$('port').hidden)scene()}
+let last=0;function frame(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;
+  if(on&&!hidden){const kx=(keys.ArrowRight|0)-(keys.ArrowLeft|0),ky=(keys.ArrowDown|0)-(keys.ArrowUp|0);if(kx||ky)aim={x:boat.x+kx*80,y:boat.y+ky*80};step(dt);draw();
+    const T='Mazot '+Math.max(0,Math.ceil(left))+' sn',A='Ambar '+count+'/'+val('hold');if($('t').textContent!==T)$('t').textContent=T;if($('h').textContent!==A)$('h').textContent=A;$('tb').style.transform=`scaleX(${Math.max(0,left/val('fuel'))})`;$('hb').style.transform=`scaleX(${Math.min(1,count/val('hold'))})`;
+    const o=order.done?'Sipariş tamamlandı':`Sipariş: ${Math.min(order.n,hold[order.k])}/${order.n} ${FISH[order.k].ad}, prim ${fmt(order.pay)} ₺`;if($('order').textContent!==o)$('order').textContent=o}
+  requestAnimationFrame(frame)}
+function start(d){let o=null;try{o=JSON.parse(localStorage.getItem(KEY))}catch{}S=clean(d?.S||o);size();newTrip();$('res').textContent='Tekneyi sürükle. Arkandaki ağla sürünün etrafında halka çiz; halka kapanınca içindeki balıklar senin. Büyük av çarpan kazandırır. Denizanalarını halkaya alma.';port();document.fonts?.ready.then(scene);addEventListener('resize',size);requestAnimationFrame(frame)}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));hot?.ready?hot.ready(start):start(hot?.data);
+</script></body></html>
