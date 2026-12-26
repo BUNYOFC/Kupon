@@ -39,3 +39,9 @@ if ad=='6':
     lim=mat('#fff07a',.3,.6);
     for x,y,r in((-.35,-2.2,.3),(.55,-2.75,.0)):cyl((x+.0,y,.12),.5,.2,mat('#ffd91f',.4,.6),None);cyl((x,y,.2),.42,.08,lim)
     bitir((0,-9.5,11.5),(0,-.35,.2),76,out,P,sp,None,olcek=1.25,fst=0,isikk=.85)
+
+if ad in('on','arka'):
+    if ad=='on':
+        tekne(0,h=math.radians(-4));deniz();bpy.data.objects['deniz'].is_holdout=True;S.render.film_transparent=True;S.render.image_settings.color_mode='RGBA'
+    else:deniz()
+    bitir((5.6,-10.5,2.25),(.16,-.1,1.42),55,out,(864,864),sp,None if ad=='on' else (31,16),fst=0)
