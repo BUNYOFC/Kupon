@@ -5,7 +5,7 @@ K = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(K.parent / 'rastgele-reis-itch'))
 from paketle import hazirla
 ON = '''<script>
-if(!('replaceAll' in String.prototype)){document.addEventListener('DOMContentLoaded',function(){document.body.innerHTML='<p style="margin:30vh 32px;font-size:20px;text-align:center">Oyunun açılması için Play Store\\'dan <b>Android System WebView</b> uygulamasını güncellemen gerekiyor.</p>'})}
+try{new Function('var a={};return a?.b??1')}catch(e){document.addEventListener('DOMContentLoaded',function(){document.body.innerHTML='<p style="margin:30vh 32px;font-size:20px;text-align:center">Oyunun açılması için Play Store\\'dan <b>Android System WebView</b> uygulamasını güncellemen gerekiyor.</p>'})}
 (function(){var A='hamsi-akini-1',k=window.ReisKayit;if(!k)return;try{var v=k.oku();if(v)localStorage.setItem(A,v)}catch(e){}
 var e=Storage.prototype.setItem;Storage.prototype.setItem=function(a,v){e.call(this,a,v);if(a===A)k.yaz(String(v))}})();
 </script>
