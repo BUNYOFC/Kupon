@@ -1233,7 +1233,8 @@ cv.onpointerdown=e=>{if(!on||mola||drag&&pid!==null||e.clientY<innerHeight*.5||M
 cv.onpointermove=e=>{if(drag&&kol&&e.pointerId===pid)at(e)};cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(e.pointerId!==pid)return;drag=false;pid=null;kol=null;aim=null};
 const keys={},TUS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]};onkeydown=e=>{if(TUS[e.code]&&on&&!mola){keys[e.code]=1;e.preventDefault()}};onkeyup=e=>{if(keys[e.code]){delete keys[e.code];if(!Object.keys(keys).length)aim=null}};
 let hidden=false;document.addEventListener('visibilitychange',()=>{hidden=document.hidden;aim=null;kol=null;drag=false;pid=null;if(ac)hidden?ac.suspend():ac.resume();if(hidden)dur()});
-function size(){const w=innerWidth,h=innerHeight,oW=W,oH=H;K=Math.sqrt(w*h/365000);W=w/K;H=h/K;dpr=Math.min(2,devicePixelRatio||1);cv.width=w*dpr;cv.height=h*dpr;
+const ekranVar=()=>innerWidth>1&&innerHeight>1;
+function size(){if(!ekranVar())return;const w=innerWidth,h=innerHeight,oW=W,oH=H;K=Math.sqrt(w*h/365000);W=w/K;H=h/K;dpr=Math.min(2,devicePixelRatio||1);cv.width=w*dpr;cv.height=h*dpr;
   cam.x+=(oW-W)/2;cam.y+=(oH-H)/2;seaBg();if(!$('port').hidden)scene();if(titleOn)titleSize()}
 let last=0;function frame(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;
   if(on&&!hidden&&!mola){let kx=0,ky=0;for(const k in keys){kx+=TUS[k][0];ky+=TUS[k][1]}if(kx||ky)aim=Math.atan2(ky,kx);else if(!kol)aim=null;step(dt);draw();
@@ -1243,7 +1244,8 @@ let last=0;function frame(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;
   if(titleOn&&!hidden)drawTitle(t/1000);else if(!on&&!hidden){if(yol)yolKare(t/1000);else{if($('port').scrollTop<240)sahne(t/1000);if(tab==='up'&&$('lim')){const b=$('lim').getBoundingClientRect();if(b.top<innerHeight&&b.bottom>0)limanCiz(t/1000)}}}
   requestAnimationFrame(frame)}
 const DEF={...S},INTRO='Alttaki dümeni gideceğin yöne çek. Arkandaki ağla sürünün etrafında halka çiz; halka kapanınca içindeki balıklar senin.';
-function start(d){let o=null;try{o=JSON.parse(localStorage.getItem(KEY))}catch{}S=clean(d?.S||o);size();newTrip();$('res').textContent=S.caught?'Hoş geldin kaptan.':INTRO;port();showTitle();hazirla();addEventListener('resize',size);requestAnimationFrame(frame)}
+function start(d){if(!ekranVar()){setTimeout(start,40,d);return} // telefonda sayfa, ekran boyutu belli olmadan başlayabiliyor
+  let o=null;try{o=JSON.parse(localStorage.getItem(KEY))}catch{}S=clean(d?.S||o);size();newTrip();$('res').textContent=S.caught?'Hoş geldin kaptan.':INTRO;port();showTitle();hazirla();addEventListener('resize',size);requestAnimationFrame(frame)}
 async function hazirla(){ // gerçek hazırlık işleri; ekran en az 1,6 sn kalır ki okunabilsin
   const T0=performance.now(),bekle=ms=>new Promise(f=>setTimeout(f,ms)),ks=new Set();
   SIRA.forEach((B,i)=>{const k=KOKS[i];[k,k+7,k+12].forEach(x=>ks.add(x));for(const [d,l] of B)if(d>=0){ks.add(12+GAM[d]);if(l>=5)ks.add(GAM[d])}});for(let o=1;o<4;o++)for(const p of PES)if(o*12+p>21&&o*12+p<42)ks.add(o*12+p);
