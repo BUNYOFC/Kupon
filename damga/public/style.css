@@ -147,6 +147,21 @@ textarea { resize: vertical; display: block; }
 .memories ul { display: grid; gap: 8px; padding-right: 12px; } .memories li { background: var(--fill); border-radius: 14px; overflow: hidden; }
 .memories img { width: 84px; height: 105px; object-fit: cover; flex: none; } .memories a span span, .memories a b { display: block; }
 .memories a b { color: var(--red); } .memories a .soft { font-size: .8125rem; }
+.recap-banner { display: block; margin: 12px 16px; padding: 16px; border-radius: 14px; background: #d81e46; color: #fff; } .recap-banner b { display: block; font-size: 1.25rem; letter-spacing: -.02em; }
+.recap { height: 100dvh; margin-bottom: calc(-24px - var(--tabs)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #000; color: #fff; }
+.recap > header { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 16px; } .dots { flex: 1; display: flex; gap: 5px; } .dots i { flex: 1; height: 3px; border-radius: 2px; background: #ffffff55; } .dots .on { background: #fff; }
+.slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.slides > section { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; border-radius: 18px; padding: 28px 24px; overflow: hidden auto; display: flex; flex-direction: column; justify-content: center; gap: 14px; position: relative; font-size: 1.1rem; }
+.slides h2 { font-size: clamp(1.9rem, 9vw, 2.6rem); line-height: 1.08; letter-spacing: -.03em; text-wrap: balance; }
+.slides .year { font-size: clamp(5rem, 29vw, 9rem); font-weight: 850; letter-spacing: -.07em; line-height: .85; }
+.c1 { background: #d81e46; } .c2 { background: #1d4f7c; } .c3 { background: #2c6b4f; } .c4 { background: #111; }
+.c2 .map { padding: 8px 0; } .c2 .map p, .c2 .map p b { color: #fff; } .c2 .map path { fill: #ffffff26; stroke: #ffffff40; } .c2 .map .on { fill: #fff; stroke: #1d4f7c; } .c2 .map .on:focus-visible { stroke: #ffd166; }
+.months { list-style: none; margin: 16px 0 0; padding: 0; display: flex; gap: 6px; height: 220px; } .months li { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: .875rem; font-weight: 650; }
+.months i { width: 100%; background: #ffffff59; border-radius: 5px 5px 0 0; min-height: 2px; margin-bottom: 6px; } .months .on i { background: #fff; } .months li { height: 100%; } .months i { flex: 0 1 auto; }
+.slides .c4 { padding: 0; justify-content: flex-end; } .c4 img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .c4 div { position: relative; padding: 120px 24px 28px; background: linear-gradient(transparent, #000c 55%); display: grid; gap: 10px; justify-items: start; }
+.slides .passport { padding: 8px 0; } .slides .passport .mark { color: #fff; }
+.recap .btn { background: #fff; color: #111; } .recap footer { display: flex; justify-content: space-between; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); }
+.pad.row > .btn { width: auto; flex: 1; }
 .story { padding: 14px 16px; border-radius: 14px; background: var(--fill); } .story h2 { margin-bottom: 4px; }
 .told .mark { width: 130px; margin: 4px auto; color: var(--red); }
 .empty { padding: 56px 32px; text-align: center; display: grid; gap: 10px; justify-items: center; }

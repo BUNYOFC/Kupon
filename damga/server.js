@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { recognize } from './places.js';
 import { storyOf } from './stories.js';
+import { recap, recapYears } from './public/recap.js';
 
 const scrypt = promisify(scryptCb);
 const PUBLIC = path.join(import.meta.dirname, 'public');
@@ -217,6 +218,10 @@ export function createApp({ dataDir, recognizer = recognize }) {
     await fs.promises.writeFile(path.join(photoDir, file), photo);
     return file;
   }
+  const recapRows = (me) => q(`SELECT p.id, p.taken_at, p.tz, pl.id AS placeId, pl.name, pl.city, pl.kind,
+      (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes
+    FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = ?`).all(me.id)
+    .map((r) => ({ id: r.id, takenAt: r.taken_at, tz: r.tz, likes: r.likes, place: { id: r.placeId, name: r.name, city: r.city, kind: r.kind } }));
   const removePhoto = (name) => fs.promises.rm(path.join(photoDir, name), { force: true });
 
   const routes = [
@@ -332,6 +337,11 @@ export function createApp({ dataDir, recognizer = recognize }) {
         .map((p) => ({ id: p.id, day: day(p.taken_at, p.tz) }))
         .filter((p) => p.day.slice(5) === today.slice(5)).slice(0, 10)
         .map((p) => ({ years: today.slice(0, 4) - p.day.slice(0, 4), post: getPost(p.id, me) }));
+    }],
+    ['GET', '/api/recap', ({ me }) => recapYears(recapRows(me))],
+    ['GET', '/api/recap/:id', ({ me, params }) => {
+      const { bestId, ...r } = recap(recapRows(me), params.id) ?? fail(404, 'Bu yıl hiç damga basmamışsın.');
+      return { ...r, best: getPost(bestId, me) };
     }],
     ['GET', '/api/posts/:id', ({ me, params }) => getPost(params.id, me)],
     ['DELETE', '/api/posts/:id', async ({ me, params }) => {

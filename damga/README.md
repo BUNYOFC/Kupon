@@ -36,6 +36,8 @@ Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, verit
   Damganın ili boyanır; yurt dışındaki damgalar sayıya girmez.
 - **Hikâyeler:** `stories.js` içinde, yalnızca `landmarks.js` listesindeki yerler için. Yeni ünlü yer
   eklerken hikâyesini de ekle; testler eksik olanı yakalar.
+- **Yıl özeti:** Hesap `public/recap.js` içinde. 15 Aralık–15 Ocak arasında akışta duyurulur, profilden
+  her zaman açılır; yalnızca kişinin kendisi görür.
 - **Bir yıl önce bugün:** Önceki yıllarda aynı gün basılan damgalar akışın başında gösterilir.
 
 ## Yayına almadan önce

@@ -10,6 +10,7 @@ const { createApp } = await import('../server.js');
 const { landmarks } = await import('../landmarks.js');
 const { storyOf } = await import('../stories.js');
 const { provinces } = await import('../public/provinces.js');
+const { recap, recapYears } = await import('../public/recap.js');
 const { nearbyLandmarks, parseGeocode } = await import('../places.js');
 
 const PHOTO = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]).toString('base64')}`;
@@ -205,6 +206,8 @@ test('her ünlü yerin hikâyesi ve haritada ili var', () => {
     assert.ok(names.has(l.city), l.city);
   }
   assert.equal(storyOf('osm:way:5'), null);
+  assert.equal(new Set(landmarks.map((l) => l.key)).size, landmarks.length);
+  assert.deepEqual([...names].filter((n) => !landmarks.some((l) => l.city === n)), []); // her ilden en az bir yer
 });
 
 test('hikâye, gezilen iller ve geçen yıl bugün', async (t) => {
@@ -229,4 +232,26 @@ test('hikâye, gezilen iller ve geçen yıl bugün', async (t) => {
   move(+past - 3 * 864e5);
   assert.equal((await ayse('GET', url)).body.length, 0);
   db.close();
+});
+
+test('yıl özeti yılı damganın kendi saatine göre ayırır', () => {
+  const row = (id, iso, likes, place, city) => ({ id, takenAt: Date.parse(iso), tz: 'Europe/Istanbul', likes, place: { id: place, name: `Yer ${place}`, city, kind: 'osm' } });
+  const rows = [row(1, '2025-05-01T10:00:00Z', 9, 1, 'İzmir'), row(2, '2025-12-31T22:30:00Z', 1, 1, 'İzmir'), // İstanbul'da 1 Ocak 2026
+    row(3, '2026-03-05T10:00:00Z', 4, 2, 'Van'), row(4, '2026-03-09T10:00:00Z', 2, 2, 'Van')];
+  assert.deepEqual(recapYears(rows), [2026, 2025]);
+  const r = recap(rows, 2026);
+  assert.deepEqual([r.posts, r.places.length, r.provinces, r.newProvinces, r.likes, r.bestId, r.favorite.name], [3, 2, ['İzmir', 'Van'], ['Van'], 7, 3, 'Yer 2']);
+  assert.deepEqual(r.months.slice(0, 4), [1, 0, 2, 0]);
+  assert.equal(recap(rows, 2024), null);
+});
+
+test('yıl özeti yalnızca kendi damgalarını sayar', async (t) => {
+  const client = await start(t);
+  const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  assert.deepEqual((await ayse('GET', '/api/recap')).body, []);
+  const post = (await ayse('POST', '/api/posts', base)).body;
+  const [year] = (await ayse('GET', '/api/recap')).body;
+  const r = (await ayse('GET', `/api/recap/${year}`)).body;
+  assert.deepEqual([r.posts, r.best.id, r.provinces], [1, post.id, ['İstanbul']]);
+  assert.equal((await can('GET', `/api/recap/${year}`)).status, 404);
 });

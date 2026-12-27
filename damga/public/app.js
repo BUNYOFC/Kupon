@@ -368,6 +368,62 @@ async function memories() {
   }
   return box;
 }
+/** 2026'da, 2027'de, 2025'te… */
+function inYear(y) {
+  const last = { 1: 'de', 2: 'de', 3: 'te', 4: 'te', 5: 'te', 6: 'da', 7: 'de', 8: 'de', 9: 'da' };
+  const tens = { 0: 'de', 1: 'da', 2: 'de', 3: 'da', 4: 'ta', 5: 'de', 6: 'ta', 7: 'te', 8: 'de', 9: 'da' };
+  return `${y}’${last[y % 10] ?? tens[Math.floor(y / 10) % 10]}`;
+}
+/** Aralığın ikinci yarısında bu yılın, ocağın ilk yarısında geçen yılın özeti öne çıkar. */
+function recapSeason(d = new Date()) {
+  if (d.getMonth() === 11 && d.getDate() >= 15) return d.getFullYear();
+  if (d.getMonth() === 0 && d.getDate() <= 15) return d.getFullYear() - 1;
+  return null;
+}
+async function recapBanner() {
+  const year = recapSeason();
+  if (!year || !(await api('GET', '/recap')).includes(year)) return '';
+  return h('a', { class: 'recap-banner', href: `/ozet/${year}` }, h('b', {}, `${year} özetin hazır`), h('span', {}, 'Bu yıl nereleri gezdin? Aç ve gör.'));
+}
+
+async function recapPage(y) {
+  const r = await api('GET', `/recap/${y}`);
+  const month = (i, style = 'long') => fmt(Date.UTC(2024, i, 15), 'UTC', { month: style });
+  const top = Math.max(...r.months);
+  const busiest = r.months.indexOf(top);
+  const active = r.months.filter(Boolean).length;
+  const tie = r.months.filter((n) => n === top).length > 1; // öne çıkan tek bir ay yok
+  const abroad = !r.provinces.some((c) => provinces.some(([n]) => plain(n) === plain(c)));
+  const slides = [
+    h('section', { class: 'c1' }, h('p', { class: 'year' }, String(r.year)), h('h2', {}, `${inYear(r.year)} ${num(r.places.length)} mekan, ${num(r.provinces.length)} il gezdin.`),
+      h('p', {}, `${num(r.posts)} damga bastın${r.likes ? `, ${num(r.likes)} beğeni topladın` : ''}.`)),
+    !abroad && h('section', { class: 'c2' }, h('h2', {}, r.newProvinces.length ? `${r.newProvinces.length === 1 ? 'Bir ile' : `${r.newProvinces.length} ile`} ilk kez gittin` : 'Bildiğin yerlere döndün'),
+      r.newProvinces.length > 0 && h('p', {}, r.newProvinces.slice(0, 12).join(', ') + (r.newProvinces.length > 12 ? ' ve dahası' : '')), turkeyMap(r)),
+    h('section', { class: 'c3' }, h('h2', {}, tie ? `12 ayın ${ofThem(active)} gezerek geçti` : `En çok ${month(busiest)} ayında gezdin`), h('p', {}, tie ? 'Aylara eşit dağıtmışsın.' : `O ay ${num(top)} damga bastın.`),
+      h('ol', { class: 'months' }, r.months.map((n, i) => h('li', { class: n === top ? 'on' : null, 'aria-label': `${month(i)}: ${n} damga` },
+        h('span', {}, n ? String(n) : ''), h('i', { style: `height:${(n / top) * 100}%` }), month(i, 'narrow'))))),
+    h('section', { class: 'c4' }, h('img', { src: r.best.photo, alt: '' }), h('div', {}, h('h2', {}, r.best.likes ? 'En çok beğenilen karen' : 'Yılın bir karesi'),
+      h('p', {}, r.best.place.name + (r.best.likes ? `, ${num(r.best.likes)} beğeni` : '')), h('a', { class: 'btn', href: `/d/${r.best.id}` }, 'Damgayı aç'))),
+    h('section', { class: 'c1' }, h('h2', {}, r.favorite.posts > 1 ? `En sık ${r.favorite.name} için döndün` : 'Pasaportuna eklenenler'),
+      h('div', { class: 'passport' }, r.places.slice(-9).reverse().map((p) => h('span', {}, postmark(p, p.firstAt, p.tz)))), r.places.length > 9 && h('p', {}, `ve ${num(r.places.length - 9)} mekan daha`)),
+  ].filter(Boolean);
+  const strip = h('div', { class: 'slides', tabindex: 0, 'aria-label': `${r.year} özeti` }, slides);
+  const dots = slides.map(() => h('i'));
+  let now = 0;
+  const show = (i) => strip.scrollTo({ left: i * strip.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const prev = h('button', { class: 'btn', onclick: () => show(now - 1) }, 'Geri');
+  const next = h('button', { class: 'btn', onclick: () => (now === slides.length - 1 ? goBack() : show(now + 1)) });
+  const mark = () => {
+    now = strip.clientWidth ? Math.round(strip.scrollLeft / strip.clientWidth) : 0;
+    dots.forEach((d, i) => d.classList.toggle('on', i <= now));
+    slides.forEach((s, i) => { s.inert = i !== now; });
+    prev.style.visibility = now ? '' : 'hidden';
+    next.textContent = now === slides.length - 1 ? 'Bitir' : 'Devam';
+  };
+  strip.addEventListener('scroll', mark, { passive: true });
+  mark();
+  return h('div', { class: 'recap' }, h('header', {}, h('div', { class: 'dots', 'aria-hidden': 'true' }, dots), iconBtn('close', 'Kapat', goBack)), strip, h('footer', {}, prev, next));
+}
 const story = (place) => h('section', { class: 'story' }, h('h2', {}, 'Mekanın hikâyesi'), h('p', {}, place.story));
 
 async function suggestions(title) {
@@ -381,8 +437,8 @@ async function feed() {
   const sug = await suggestions('Tanıyabileceğin gezginler');
   const all = () => postList({}, (p) => postCard(p), 'feed', () => emptyBox('Henüz damga yok', 'İlk fotoğrafı sen çek.', true));
   // Anı kartı yüklenemezse akış yine de açılır.
-  const [mine, past] = await Promise.all([api('GET', '/posts?feed=following'), memories().catch(() => '')]);
-  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga')), past,
+  const [mine, past, banner] = await Promise.all([api('GET', '/posts?feed=following'), memories().catch(() => ''), recapBanner().catch(() => '')]);
+  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga')), banner, past,
     await segments([['Takip', following], ['Herkes', all]], mine.posts.some((p) => p.user.username !== me.username) ? 0 : 1));
 }
 
@@ -435,6 +491,7 @@ async function placePage(id) {
 async function profile(name) {
   const u = await api('GET', `/users/${name}`);
   const mine = u.username === me.username;
+  const years = mine ? await api('GET', '/recap') : [];
   const followers = h('b', {}, num(u.stats.followers));
   const people = (kind, title) => async () => {
     const list = h('ul', { class: 'list' }, h('li', { class: 'loading' }));
@@ -455,7 +512,8 @@ async function profile(name) {
     h('button', { onclick: people('followers', 'Takipçiler') }, followers, 'takipçi'), h('button', { onclick: people('following', 'Takip edilenler') }, h('b', {}, num(u.stats.following)), 'takip'))),
   h('div', { class: 'pad bio' }, u.name && h('b', {}, u.name), u.bio && h('p', { class: 'note' }, rich(u.bio)),
     h('p', { class: 'soft' }, icon('pin'), `${num(u.stats.places)} mekan gezdi`)),
-  h('div', { class: 'pad' }, mine ? h('a', { class: 'btn alt small wide', href: '/ayarlar' }, 'Profili düzenle')
+  h('div', { class: 'pad row' }, mine ? [h('a', { class: 'btn alt small grow', href: '/ayarlar' }, 'Profili düzenle'),
+    years.length > 0 && h('a', { class: 'btn alt small grow', href: `/ozet/${years[0]}` }, `${years[0]} özeti`)]
     : Object.assign(followButton(u, (on) => { u.stats.followers += on ? 1 : -1; followers.textContent = num(u.stats.followers); }), {})),
   turkeyMap(u),
   await segments([
@@ -617,7 +675,7 @@ function capture() {
 
 // ---- Yönlendirme ----
 const ROUTES = [
-  [/^\/$/, feed, 'Damga'], [/^\/kesfet$/, explore, 'Keşfet'], [/^\/cek$/, capture, 'Fotoğraf çek'], [/^\/bildirimler$/, notificationsPage, 'Bildirimler'], [/^\/ayarlar$/, settings, 'Ayarlar'],
+  [/^\/$/, feed, 'Damga'], [/^\/kesfet$/, explore, 'Keşfet'], [/^\/cek$/, capture, 'Fotoğraf çek'], [/^\/bildirimler$/, notificationsPage, 'Bildirimler'], [/^\/ayarlar$/, settings, 'Ayarlar'], [/^\/ozet\/(\d{4})$/, recapPage, 'Yıl özeti'],
   [/^\/u\/([a-z0-9_.]+)$/, profile, 'Profil'], [/^\/d\/(\d+)$/, postPage, 'Damga'], [/^\/m\/(\d+)$/, placePage, 'Mekan'],
 ];
 // Deneme sürümü adres çubuğunu kullanamaz; geçmişini `trail` tutar.
@@ -646,8 +704,9 @@ async function pollDot() {
 }
 setInterval(pollDot, 45e3);
 
+const fullScreen = (path) => path === '/cek' || path.startsWith('/ozet/');
 function drawTabs(path) {
-  tabs.hidden = !me || path === '/cek';
+  tabs.hidden = !me || fullScreen(path);
   if (!me) return;
   const own = `/u/${me.username}`;
   tabs.replaceChildren(...[['/', 'home', 'Akış'], ['/kesfet', 'search', 'Keşfet'], ['/cek', 'camera', 'Fotoğraf çek'], ['/bildirimler', 'bell', 'Bildirimler'], [own, null, 'Profil']]
@@ -659,7 +718,7 @@ async function route(restore = false) {
   document.querySelectorAll('dialog').forEach((d) => d.close());
   const path = here();
   drawTabs(path);
-  document.body.classList.toggle('dark', !!me && path === '/cek');
+  document.body.classList.toggle('dark', !!me && fullScreen(path));
   if (!me) { shown = null; document.title = 'Damga'; view.replaceChildren(welcome()); return; }
   const hit = ROUTES.map(([re, fn, t]) => [re.exec(path), fn, t]).find(([m]) => m);
   document.title = !hit || hit[2] === 'Damga' ? 'Damga' : `${hit[2]} · Damga`;

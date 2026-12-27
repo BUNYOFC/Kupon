@@ -1,11 +1,12 @@
 // Deneme sürümü: sunucunun yerini tarayıcı belleği tutar, konum elle seçilir.
 // server.js ile aynı adresleri ve aynı yanıt biçimlerini sunar.
 import { landmarks } from './landmarks.js';
+import { recap, recapYears } from './recap.js';
 import { storyOf } from './stories.js';
 import { seed } from './seed.js';
 
 export const demo = true;
-const KEY = 'damga-deneme-3';
+const KEY = 'damga-deneme-4';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
@@ -66,6 +67,7 @@ function profile(n) {
   return { ...listed(n), createdAt: D.users[n].createdAt, places, provinces: [...new Set(places.map((p) => p.city))], badges, followsMe: follows(n, D.me),
     stats: { posts: ps.length, places: places.length, cities, followers: D.follows.filter(([, b]) => b === n).length, following: D.follows.filter(([a]) => a === n).length } };
 }
+const recapRows = () => D.posts.filter((p) => p.user === D.me).map((p) => ({ ...p, place: D.places[p.place] }));
 const setFlag = (id, flag, on) => {
   const p = findPost(id);
   if (!!p[flag] !== on) { p[flag] = on; if (flag === 'liked') p.likes += on ? 1 : -1; }
@@ -82,6 +84,11 @@ const ROUTES = {
       const lastYear = new Date(); lastYear.setFullYear(lastYear.getFullYear() - 1); // hatırlatma denenebilsin
       D.posts.push({ id: ++D.next, user: n, place: 'landmark:galata-kulesi', photo: 'img/galata.jpg', note: 'Örnek anı: geçen yıl bugün buradaydın.',
         takenAt: +lastYear, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, likes: 6, credit: 'Unsplash' });
+      // Harita ve yıl özeti boş başlamasın
+      for (const [days, place, photo, likes] of [[38, 'landmark:suleymaniye-camii', 'suleymaniye', 9], [131, 'vapur', 'vapur', 14], [226, 'landmark:goreme', 'goreme-vadi', 21]]) {
+        D.posts.push({ id: ++D.next, user: n, place, photo: `img/${photo}.jpg`, note: 'Örnek damga. İstersen silebilirsin.', takenAt: Date.now() - days * 864e5, tz: 'Europe/Istanbul', likes, credit: 'Unsplash' });
+      }
+      D.posts.sort((a, b) => b.takenAt - a.takenAt);
       for (const [i, who] of ['zeynepyolda', 'elif_geziyor'].entries()) { // bildirimler denenebilsin
         D.follows.push([who, n]);
         D.notes.unshift({ id: ++D.next, kind: 'follow', user: who, createdAt: Date.now() + i });
@@ -115,6 +122,11 @@ const ROUTES = {
   'POST /posts': (_, b) => {
     const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0 };
     D.posts.unshift(p); return shape(p);
+  },
+  'GET /recap': () => recapYears(recapRows()),
+  'GET /recap/:': (y) => {
+    const { bestId, ...r } = recap(recapRows(), +y) ?? fail('Bu yıl hiç damga basmamışsın.');
+    return { ...r, best: shape(findPost(bestId)) };
   },
   'GET /posts/:': (id) => shape(findPost(+id)),
   'DELETE /posts/:': (id) => { D.posts = D.posts.filter((p) => p.id !== +id); D.comments = D.comments.filter((c) => c.post !== +id); return {}; },
@@ -163,5 +175,5 @@ export const locate = async () => {
   return { lat: l.lat + 0.0006, lng: l.lng + 0.0003, accuracy: 10 };
 };
 export const spotPicker = (h, find) => h('label', { class: 'field' }, 'Deneme konumu', h('select', { onchange: (e) => { spot = e.target.value; find(); } },
-  landmarks.map((l) => h('option', { value: l.key, selected: l.key === spot }, `${l.name}, ${l.city}`))),
+  [...landmarks].sort((a, b) => a.city.localeCompare(b.city, 'tr')).map((l) => h('option', { value: l.key, selected: l.key === spot }, `${l.city}: ${l.name}`))),
 h('span', { class: 'hint' }, 'Gerçek uygulama yerini GPS’ten bulur.'));
