@@ -1,0 +1,48 @@
+// Bilinen yerler: [anahtar, ad, ilçe, il, enlem, boylam, yarıçap (m)]
+// Yarıçap, yerin fotoğrafının makul olarak çekilebileceği mesafedir. Kız Kulesi
+// kıyıdan çekildiği için yarıçapı, içine girilen Yerebatan'ınkinden büyüktür.
+const rows = [
+  ['kiz-kulesi', 'Kız Kulesi', 'Üsküdar', 'İstanbul', 41.0211, 29.0041, 900],
+  ['galata-kulesi', 'Galata Kulesi', 'Beyoğlu', 'İstanbul', 41.0256, 28.9741, 350],
+  ['ayasofya', 'Ayasofya', 'Fatih', 'İstanbul', 41.0086, 28.9802, 250],
+  ['sultanahmet-camii', 'Sultanahmet Camii', 'Fatih', 'İstanbul', 41.0054, 28.9768, 250],
+  ['topkapi-sarayi', 'Topkapı Sarayı', 'Fatih', 'İstanbul', 41.0115, 28.9834, 350],
+  ['yerebatan-sarnici', 'Yerebatan Sarnıcı', 'Fatih', 'İstanbul', 41.0085, 28.9784, 100],
+  ['kapalicarsi', 'Kapalıçarşı', 'Fatih', 'İstanbul', 41.0107, 28.9680, 250],
+  ['misir-carsisi', 'Mısır Çarşısı', 'Fatih', 'İstanbul', 41.0165, 28.9706, 120],
+  ['suleymaniye-camii', 'Süleymaniye Camii', 'Fatih', 'İstanbul', 41.0162, 28.9640, 250],
+  ['dolmabahce-sarayi', 'Dolmabahçe Sarayı', 'Beşiktaş', 'İstanbul', 41.0391, 29.0005, 350],
+  ['ortakoy-camii', 'Ortaköy Camii', 'Beşiktaş', 'İstanbul', 41.0473, 29.0270, 250],
+  ['rumeli-hisari', 'Rumeli Hisarı', 'Sarıyer', 'İstanbul', 41.0847, 29.0563, 350],
+  ['taksim-meydani', 'Taksim Meydanı', 'Beyoğlu', 'İstanbul', 41.0374, 28.9850, 200],
+  ['beylerbeyi-sarayi', 'Beylerbeyi Sarayı', 'Üsküdar', 'İstanbul', 41.0427, 29.0400, 250],
+  ['pierre-loti', 'Pierre Loti Tepesi', 'Eyüpsultan', 'İstanbul', 41.0536, 28.9337, 200],
+  ['camlica-camii', 'Büyük Çamlıca Camii', 'Üsküdar', 'İstanbul', 41.0341, 29.0706, 400],
+  ['haydarpasa-gari', 'Haydarpaşa Garı', 'Kadıköy', 'İstanbul', 40.9967, 29.0190, 300],
+  ['anitkabir', 'Anıtkabir', 'Çankaya', 'Ankara', 39.9251, 32.8369, 500],
+  ['ankara-kalesi', 'Ankara Kalesi', 'Altındağ', 'Ankara', 39.9409, 32.8643, 300],
+  ['kocatepe-camii', 'Kocatepe Camii', 'Çankaya', 'Ankara', 39.9169, 32.8606, 200],
+  ['izmir-saat-kulesi', 'İzmir Saat Kulesi', 'Konak', 'İzmir', 38.4189, 27.1287, 200],
+  ['efes', 'Efes Antik Kenti', 'Selçuk', 'İzmir', 37.9396, 27.3408, 900],
+  ['pamukkale', 'Pamukkale Travertenleri', 'Pamukkale', 'Denizli', 37.9245, 29.1190, 1200],
+  ['goreme', 'Göreme Açık Hava Müzesi', 'Merkez', 'Nevşehir', 38.6402, 34.8453, 500],
+  ['uchisar-kalesi', 'Uçhisar Kalesi', 'Merkez', 'Nevşehir', 38.6306, 34.8057, 400],
+  ['sumela', 'Sümela Manastırı', 'Maçka', 'Trabzon', 40.6901, 39.6583, 600],
+  ['nemrut', 'Nemrut Dağı', 'Kâhta', 'Adıyaman', 37.9807, 38.7408, 800],
+  ['gobeklitepe', 'Göbeklitepe', 'Haliliye', 'Şanlıurfa', 37.2233, 38.9225, 600],
+  ['balikligol', 'Balıklıgöl', 'Eyyübiye', 'Şanlıurfa', 37.1478, 38.7842, 300],
+  ['mevlana', 'Mevlana Müzesi', 'Karatay', 'Konya', 37.8707, 32.5050, 250],
+  ['selimiye-camii', 'Selimiye Camii', 'Merkez', 'Edirne', 41.6781, 26.5594, 250],
+  ['aspendos', 'Aspendos', 'Serik', 'Antalya', 36.9390, 31.1722, 500],
+  ['hadrian-kapisi', 'Hadrian Kapısı', 'Muratpaşa', 'Antalya', 36.8853, 30.7085, 150],
+  ['bodrum-kalesi', 'Bodrum Kalesi', 'Bodrum', 'Muğla', 37.0317, 27.4294, 350],
+  ['bursa-ulu-cami', 'Bursa Ulu Cami', 'Osmangazi', 'Bursa', 40.1840, 29.0618, 200],
+  ['sehitler-abidesi', 'Çanakkale Şehitler Abidesi', 'Eceabat', 'Çanakkale', 40.0503, 26.2192, 700],
+  ['truva', 'Truva', 'Merkez', 'Çanakkale', 39.9575, 26.2390, 600],
+  ['ani', 'Ani Harabeleri', 'Merkez', 'Kars', 40.5075, 43.5728, 1200],
+  ['ishak-pasa', 'İshak Paşa Sarayı', 'Doğubayazıt', 'Ağrı', 39.5205, 44.1289, 500],
+  ['akdamar', 'Akdamar Kilisesi', 'Gevaş', 'Van', 38.3404, 43.0363, 900],
+];
+
+export const landmarks = rows.map(([key, name, district, city, lat, lng, radius]) =>
+  ({ key: `landmark:${key}`, name, district, city, lat, lng, radius }));
