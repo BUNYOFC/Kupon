@@ -1,6 +1,7 @@
 # Damga
 
 Gittiğin yeri uygulama içinden fotoğrafla; mekan, tarih ve saat otomatik eklensin.
+Takip, beğeni, yorum, @etiketleme, bildirim, kaydetme, engelleme ve şikâyet içerir.
 Telefon tarayıcısında açılır ve ana ekrana eklenebilir. Harici paket kullanmaz.
 
 ## Çalıştırma
@@ -33,5 +34,18 @@ Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, verit
 
 - Nominatim'in ortak sunucusu saniyede 1 istekle sınırlıdır ve kaynak gösterimi
   (© OpenStreetMap katkıcıları) ister. Kullanıcı artınca ücretli ya da kendi sunucuna geç.
-- Şifre sıfırlama, hesap silme, şikâyet etme ve engelleme henüz yok.
+- Şifre sıfırlama yok; bunun için e-posta gönderimi eklenmeli.
+- Şikâyetler kendiliğinden işlenmez, birinin düzenli bakması gerekir (aşağıya bak).
 - KVKK aydınlatma metni gerekir.
+
+## Şikâyetler
+
+    node moderate.js            # bekleyenleri listeler
+    node moderate.js sil 3      # 3 numaralı şikâyetteki içeriği kalıcı olarak siler
+    node moderate.js kapat 3    # içeriğe dokunmadan kapatır
+
+## Deneme sürümü
+
+`demo/build.sh <klasör>` arayüzü sunucusuz çalışan bir sayfa olarak toplar. Veriler tarayıcıda
+kalır, konum listeden seçilir. Örnek kişiler uydurmadır, fotoğraflar Unsplash'tendir
+(Unsplash lisansı); asıl uygulamada kullanılmazlar.

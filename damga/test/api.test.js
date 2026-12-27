@@ -89,12 +89,9 @@ test('paylaşım, profil, beğeni ve yorum', async (t) => {
   const eve = await signup(client, 'eve');
   assert.equal((await eve('DELETE', `/api/comments/${comment.id}`)).status, 404);
   assert.equal((await eve('DELETE', `/api/posts/${post.id}`)).status, 404);
-  assert.equal((await eve('PATCH', '/api/me', { avatarPost: post.id })).status, 404);
   assert.equal((await client()('GET', post.photo)).status, 401);
 
-  await ayse('PATCH', '/api/me', { avatarPost: post.id });
   assert.equal((await ayse('DELETE', `/api/posts/${post.id}`)).status, 200);
-  assert.equal((await ayse('GET', '/api/me')).body.avatar, null);
   assert.equal((await ayse('GET', `/api/posts/${post.id}`)).status, 404);
 });
 
@@ -125,4 +122,72 @@ test('akış sayfalanır', async (t) => {
   const second = (await c('GET', `/api/posts?before=${first.posts.at(-1).id}`)).body;
   assert.equal(second.posts.length, 2);
   assert.equal(second.more, false);
+});
+
+test('takip, akış ve bildirimler', async (t) => {
+  const client = await start(t);
+  const [ayse, can, eve] = [await signup(client, 'ayse'), await signup(client, 'can'), await signup(client, 'eve')];
+  const post = (await ayse('POST', '/api/posts', base)).body;
+  assert.equal((await can('GET', '/api/posts?feed=following')).body.posts.length, 0);
+  assert.equal((await can('GET', '/api/suggestions')).body[0].username, 'ayse');
+  await can('PUT', '/api/users/ayse/follow');
+  await can('PUT', '/api/users/ayse/follow');
+  assert.equal((await can('PUT', '/api/users/can/follow')).status, 400);
+  assert.equal((await can('GET', '/api/posts?feed=following')).body.posts.length, 1);
+  assert.equal((await can('GET', '/api/suggestions')).body.length, 0);
+  const p = (await can('GET', '/api/users/ayse')).body;
+  assert.deepEqual([p.stats.followers, p.following, p.followsMe], [1, true, false]);
+  assert.equal((await eve('GET', '/api/users/ayse/followers')).body[0].username, 'can');
+
+  await can('PUT', `/api/posts/${post.id}/like`);
+  await can('POST', `/api/posts/${post.id}/comments`, { body: 'Bak @eve, @ayse çekmiş.' });
+  assert.deepEqual((await ayse('GET', '/api/notifications')).body.map((n) => n.kind), ['comment', 'like', 'follow']);
+  assert.equal((await eve('GET', '/api/notifications')).body[0].kind, 'mention');
+  assert.equal((await ayse('GET', '/api/notifications/count')).body.count, 3);
+  await ayse('POST', '/api/notifications/seen');
+  assert.equal((await ayse('GET', '/api/notifications/count')).body.count, 0);
+  await can('DELETE', `/api/posts/${post.id}/like`);
+  await can('DELETE', '/api/users/ayse/follow');
+  assert.deepEqual((await ayse('GET', '/api/notifications')).body.map((n) => n.kind), ['comment']);
+
+  await can('PUT', `/api/posts/${post.id}/save`);
+  assert.equal((await can('GET', '/api/posts?saved=1')).body.posts[0].saved, true);
+  assert.equal((await ayse('GET', '/api/posts?saved=1')).body.posts.length, 0);
+});
+
+test('engellenenler birbirini görmez', async (t) => {
+  const client = await start(t);
+  const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const post = (await ayse('POST', '/api/posts', base)).body;
+  await can('PUT', '/api/users/ayse/follow');
+  await can('POST', `/api/posts/${post.id}/comments`, { body: 'Selam' });
+  await ayse('PUT', '/api/users/can/block');
+  assert.equal((await can('GET', '/api/users/ayse')).status, 404);
+  assert.equal((await can('GET', '/api/posts')).body.posts.length, 0);
+  assert.equal((await can('GET', '/api/places')).body.length, 0);
+  assert.equal((await can('GET', `/api/posts/${post.id}/comments`)).status, 404);
+  assert.equal((await can('POST', `/api/posts/${post.id}/comments`, { body: 'x' })).status, 404);
+  assert.equal((await can('PUT', `/api/posts/${post.id}/like`)).status, 404);
+  assert.equal((await ayse('GET', `/api/posts/${post.id}/comments`)).body.length, 0);
+  assert.equal((await ayse('GET', '/api/notifications')).body.length, 0);
+  assert.equal((await ayse('GET', '/api/me/blocked')).body[0].username, 'can');
+  await ayse('DELETE', '/api/users/can/block');
+  assert.equal((await can('GET', '/api/users/ayse')).body.stats.followers, 0);
+});
+
+test('profil düzenleme, şikâyet ve hesap silme', async (t) => {
+  const client = await start(t);
+  const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const me = (await ayse('PATCH', '/api/me', { name: 'Ayşe Işık', bio: 'Gezgin', avatar: PHOTO })).body;
+  assert.match(me.avatar, /^\/photos\//);
+  assert.equal((await can('GET', `/api/users?q=${encodeURIComponent('IŞIK')}`)).body[0].username, 'ayse');
+  const post = (await ayse('POST', '/api/posts', base)).body;
+  assert.equal((await can('GET', `/api/places?q=${encodeURIComponent('kız')}`)).body.length, 1);
+  assert.equal((await can('POST', '/api/reports', { kind: 'post', id: post.id, reason: 'spam' })).status, 200);
+  assert.equal((await can('POST', '/api/reports', { kind: 'user', id: 'ayse', reason: 'x' })).status, 400);
+  assert.equal((await ayse('DELETE', '/api/me', { password: 'yanlis-sifre' })).status, 403);
+  assert.equal((await ayse('DELETE', '/api/me', { password: 'gizli-sifre' })).status, 200);
+  assert.equal((await ayse('GET', '/api/me')).status, 401);
+  assert.equal((await can('GET', '/api/users/ayse')).status, 404);
+  assert.equal((await can('GET', post.photo)).status, 404);
 });

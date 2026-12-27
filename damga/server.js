@@ -44,6 +44,36 @@ CREATE TABLE IF NOT EXISTS comments (
 CREATE INDEX IF NOT EXISTS comments_post ON comments(post_id, id);
 `;
 
+// Sürüm 2: sosyal özellikler. Var olan veritabanlarına da uygulanır.
+const SOCIAL = `
+ALTER TABLE users ADD COLUMN name TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN seen_at INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE follows (
+  follower_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+  followed_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, PRIMARY KEY (follower_id, followed_id));
+CREATE INDEX follows_followed ON follows(followed_id);
+CREATE TABLE blocks (
+  user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+  blocked_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, PRIMARY KEY (user_id, blocked_id));
+CREATE INDEX blocks_blocked ON blocks(blocked_id);
+CREATE TABLE saves (
+  user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+  post_id INTEGER NOT NULL REFERENCES posts ON DELETE CASCADE, PRIMARY KEY (user_id, post_id));
+CREATE TABLE notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+  actor_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, kind TEXT NOT NULL,
+  post_id INTEGER REFERENCES posts ON DELETE CASCADE, comment_id INTEGER REFERENCES comments ON DELETE CASCADE,
+  created_at INTEGER NOT NULL);
+CREATE INDEX notifications_user ON notifications(user_id, id);
+CREATE TABLE reports (
+  id INTEGER PRIMARY KEY, reporter_id INTEGER REFERENCES users ON DELETE SET NULL,
+  kind TEXT NOT NULL, target_id INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL,
+  UNIQUE (reporter_id, kind, target_id));
+PRAGMA user_version = 2;
+`;
+const REASONS = ['spam', 'taciz', 'uygunsuz', 'gizlilik', 'diger'];
+
 async function hashPassword(pw) {
   const salt = randomBytes(16);
   return `${salt.toString('hex')}:${(await scrypt(pw, salt, 32)).toString('hex')}`;
@@ -78,6 +108,8 @@ export function createApp({ dataDir, recognizer = recognize }) {
   fs.mkdirSync(photoDir, { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'damga.db'));
   db.exec(SCHEMA);
+  if (db.prepare('PRAGMA user_version').get().user_version < 2) db.exec(`BEGIN; ${SOCIAL} COMMIT;`);
+  db.function('kucuk', { deterministic: true }, (v) => String(v ?? '').toLocaleLowerCase('tr'));
   const statements = new Map();
   const q = (sql) => {
     if (!statements.has(sql)) statements.set(sql, db.prepare(sql));
@@ -85,24 +117,44 @@ export function createApp({ dataDir, recognizer = recognize }) {
   };
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
   const attempts = new Map(); // başarısız giriş denemeleri
+  const writes = new Map();   // kullanıcı başına dakikalık yazma sayısı
+  setInterval(() => writes.clear(), 60e3).unref();
 
-  const POST_SELECT = `SELECT p.id, p.photo, p.note, p.taken_at AS takenAt, p.tz, u.username, u.avatar,
+  /** İki yönlü engel: engelleyen de engellenen de karşı tarafı görmez. */
+  const visible = (col) => `NOT EXISTS (SELECT 1 FROM blocks b WHERE
+    (b.user_id = :me AND b.blocked_id = ${col}) OR (b.user_id = ${col} AND b.blocked_id = :me))`;
+
+  const POST_SELECT = `SELECT p.id, p.photo, p.note, p.taken_at AS takenAt, p.tz, p.user_id AS userId, u.username, u.name, u.avatar,
       pl.id AS placeId, pl.name AS placeName, pl.district, pl.city, pl.kind,
       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes,
       (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS comments,
-      EXISTS (SELECT 1 FROM likes WHERE post_id = p.id AND user_id = :me) AS liked
+      EXISTS (SELECT 1 FROM likes WHERE post_id = p.id AND user_id = :me) AS liked,
+      EXISTS (SELECT 1 FROM saves WHERE post_id = p.id AND user_id = :me) AS saved
     FROM posts p JOIN users u ON u.id = p.user_id JOIN places pl ON pl.id = p.place_id`;
+  const shapeUser = (u) => ({ username: u.username, name: u.name, avatar: u.avatar && `/photos/${u.avatar}` });
+  const shapeMe = (u) => ({ ...shapeUser(u), bio: u.bio });
   const shapePost = (r) => ({
     id: r.id, photo: `/photos/${r.photo}`, note: r.note, takenAt: r.takenAt, tz: r.tz,
-    user: { username: r.username, avatar: r.avatar && `/photos/${r.avatar}` },
+    user: shapeUser(r),
     place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, kind: r.kind },
-    likes: r.likes, comments: r.comments, liked: !!r.liked,
+    likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved,
   });
+  const ownerOf = (postId) => q('SELECT user_id FROM posts WHERE id = ?').get(postId).user_id;
   const getPost = (id, me) => {
-    const r = q(`${POST_SELECT} WHERE p.id = :id`).get({ me: me.id, id });
+    const r = q(`${POST_SELECT} WHERE p.id = :id AND ${visible('p.user_id')}`).get({ me: me.id, id });
     return r ? shapePost(r) : fail(404, 'Bu damga bulunamadı.');
   };
-  const shapeUser = (u) => ({ username: u.username, bio: u.bio, avatar: u.avatar && `/photos/${u.avatar}` });
+  const getUser = (name, me) => q(`SELECT * FROM users u WHERE username = :name AND ${visible('u.id')}`).get({ name, me: me.id })
+    ?? fail(404, 'Böyle bir kullanıcı yok.');
+  function notify(userId, actorId, kind, postId = null, commentId = null) {
+    if (userId === actorId) return;
+    q('INSERT INTO notifications (user_id, actor_id, kind, post_id, comment_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(userId, actorId, kind, postId, commentId, Date.now());
+  }
+  const unnotify = (actorId, kind, col, id) => q(`DELETE FROM notifications WHERE actor_id = ? AND kind = ? AND ${col} = ?`).run(actorId, kind, id);
+  const LIST_USER = `SELECT u.username, u.name, u.avatar, u.bio,
+    EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followed_id = u.id) AS following FROM users u`;
+  const shapeListed = (u) => ({ ...shapeUser(u), bio: u.bio, following: !!u.following });
 
   function startSession(ctx, userId) {
     const token = randomBytes(32).toString('base64url');
@@ -155,6 +207,15 @@ export function createApp({ dataDir, recognizer = recognize }) {
     return { ...c, kind: c.landmark ? 'landmark' : 'osm' };
   }
 
+  /** data:image/jpeg metnini dosyaya yazar, dosya adını döndürür. */
+  async function savePhoto(data) {
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(typeof data === 'string' ? data : '');
+    const photo = m && Buffer.from(m[1], 'base64');
+    if (!photo || photo.length < 100 || photo.readUIntBE(0, 3) !== 0xffd8ff) fail(400, 'Fotoğraf okunamadı. Tekrar dene.');
+    const file = `${randomBytes(16).toString('hex')}.jpg`;
+    await fs.promises.writeFile(path.join(photoDir, file), photo);
+    return file;
+  }
   const removePhoto = (name) => fs.promises.rm(path.join(photoDir, name), { force: true });
 
   const routes = [
@@ -170,7 +231,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
         .run(username, hash, Date.now());
       if (!r.changes) fail(409, 'Bu kullanıcı adı alınmış.');
       startSession(ctx, r.lastInsertRowid);
-      return { username, bio: '', avatar: null };
+      return { username, name: '', bio: '', avatar: null };
     }, true],
     ['POST', '/api/login', async (ctx) => {
       const username = text(ctx.body.username, 40, 'Kullanıcı adı').toLowerCase();
@@ -186,29 +247,53 @@ export function createApp({ dataDir, recognizer = recognize }) {
       if (!user || !(await checkPassword(password, user.password))) fail(401, 'Kullanıcı adı ya da şifre yanlış.');
       attempts.delete(id);
       startSession(ctx, user.id);
-      return shapeUser(user);
+      return shapeMe(user);
     }, true],
     ['POST', '/api/logout', (ctx) => {
       q('DELETE FROM sessions WHERE token = ?').run(sha(tokenOf(ctx.req)));
       setCookie(ctx, '', 0);
       return {};
     }],
-    ['GET', '/api/me', ({ me }) => shapeUser(me)],
-    ['PATCH', '/api/me', ({ me, body }) => {
+    ['GET', '/api/me', ({ me }) => shapeMe(me)],
+    ['PATCH', '/api/me', async ({ me, body }) => {
+      if ('name' in body) q('UPDATE users SET name = ? WHERE id = ?').run(text(body.name, 40, 'Ad'), me.id);
       if ('bio' in body) q('UPDATE users SET bio = ? WHERE id = ?').run(text(body.bio, 160, 'Hakkında'), me.id);
-      if ('avatarPost' in body) {
-        const p = q('SELECT photo FROM posts WHERE id = ? AND user_id = ?').get(Number(body.avatarPost), me.id)
-          ?? fail(404, 'Bu damga bulunamadı.');
-        q('UPDATE users SET avatar = ? WHERE id = ?').run(p.photo, me.id);
+      if ('avatar' in body) {
+        const file = await savePhoto(body.avatar);
+        const old = q('SELECT avatar FROM users WHERE id = ?').get(me.id).avatar;
+        q('UPDATE users SET avatar = ? WHERE id = ?').run(file, me.id);
+        if (old && !q('SELECT 1 FROM posts WHERE photo = ?').get(old)) await removePhoto(old);
       }
-      return shapeUser(q('SELECT * FROM users WHERE id = ?').get(me.id));
+      return shapeMe(q('SELECT * FROM users WHERE id = ?').get(me.id));
     }],
+    ['DELETE', '/api/me', async (ctx) => {
+      const { me, body } = ctx;
+      if (typeof body.password !== 'string' || !(await checkPassword(body.password.slice(0, 200), me.password))) fail(403, 'Şifre yanlış.');
+      const files = q('SELECT photo FROM posts WHERE user_id = ?').all(me.id).map((p) => p.photo);
+      q('DELETE FROM users WHERE id = ?').run(me.id);
+      await Promise.all([...files, me.avatar].filter(Boolean).map(removePhoto));
+      setCookie(ctx, '', 0);
+      return {};
+    }],
+    ['GET', '/api/me/blocked', ({ me }) => q(`SELECT u.username, u.name, u.avatar FROM blocks b JOIN users u ON u.id = b.blocked_id
+      WHERE b.user_id = ? ORDER BY u.username`).all(me.id).map(shapeUser)],
+
+    ['GET', '/api/notifications', ({ me }) => {
+      const rows = q(`SELECT n.id, n.kind, n.created_at AS createdAt, n.post_id AS postId, u.username, u.name, u.avatar,
+          p.photo, c.body, n.created_at > :seen AS fresh,
+          EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followed_id = u.id) AS following
+        FROM notifications n JOIN users u ON u.id = n.actor_id LEFT JOIN posts p ON p.id = n.post_id
+        LEFT JOIN comments c ON c.id = n.comment_id
+        WHERE n.user_id = :me AND ${visible('n.actor_id')} ORDER BY n.id DESC LIMIT 60`).all({ me: me.id, seen: me.seen_at });
+      return rows.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.createdAt, postId: r.postId, body: r.body, fresh: !!r.fresh,
+        photo: r.photo && `/photos/${r.photo}`, user: { ...shapeUser(r), following: !!r.following } }));
+    }],
+    ['GET', '/api/notifications/count', ({ me }) => q(`SELECT COUNT(*) AS count FROM notifications n
+      WHERE n.user_id = :me AND n.created_at > :seen AND ${visible('n.actor_id')}`).get({ me: me.id, seen: me.seen_at })],
+    ['POST', '/api/notifications/seen', ({ me }) => { q('UPDATE users SET seen_at = ? WHERE id = ?').run(Date.now(), me.id); return {}; }],
 
     ['POST', '/api/nearby', ({ body }) => recognizer(readPoint(body))],
     ['POST', '/api/posts', async ({ me, body }) => {
-      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(typeof body.photo === 'string' ? body.photo : '');
-      const photo = m && Buffer.from(m[1], 'base64');
-      if (!photo || photo.length < 100 || photo.readUIntBE(0, 3) !== 0xffd8ff) fail(400, 'Fotoğraf okunamadı. Tekrar çek.');
       const note = text(body.note, 300, 'Not');
       const place = await resolvePlace(body);
       // Çekim saati cihazdan gelir; son bir saat dışındaysa sunucu saati kullanılır.
@@ -216,8 +301,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
       const takenAt = Number.isInteger(body.takenAt) && body.takenAt <= now && body.takenAt > now - 3600e3 ? body.takenAt : now;
       const tz = readTimeZone(body.tz);
       const hour = Number(new Intl.DateTimeFormat('en', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(takenAt));
-      const file = `${randomBytes(16).toString('hex')}.jpg`;
-      await fs.promises.writeFile(path.join(photoDir, file), photo);
+      const file = await savePhoto(body.photo);
       try {
         q('INSERT INTO places (key, name, district, city, kind) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
           .run(place.key, place.name, place.district ?? null, place.city ?? null, place.kind);
@@ -228,10 +312,14 @@ export function createApp({ dataDir, recognizer = recognize }) {
       } catch (e) { await removePhoto(file); throw e; }
     }],
     ['GET', '/api/posts', ({ me, query }) => {
-      const where = ['p.id < :before'];
+      const where = ['p.id < :before', visible('p.user_id')];
       const args = { me: me.id, before: Number(query.get('before')) || Number.MAX_SAFE_INTEGER };
       if (query.has('user')) { where.push('u.username = :user'); args.user = query.get('user'); }
       if (query.has('place')) { where.push('p.place_id = :place'); args.place = Number(query.get('place')) || 0; }
+      if (query.get('feed') === 'following') {
+        where.push('(p.user_id = :me OR p.user_id IN (SELECT followed_id FROM follows WHERE follower_id = :me))');
+      }
+      if (query.has('saved')) where.push('EXISTS (SELECT 1 FROM saves WHERE post_id = p.id AND user_id = :me)');
       const rows = q(`${POST_SELECT} WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT ${PAGE + 1}`).all(args);
       return { posts: rows.slice(0, PAGE).map(shapePost), more: rows.length > PAGE };
     }],
@@ -245,22 +333,45 @@ export function createApp({ dataDir, recognizer = recognize }) {
     }],
     ['PUT', '/api/posts/:id/like', ({ me, params }) => {
       getPost(params.id, me);
-      q('INSERT INTO likes VALUES (?, ?) ON CONFLICT DO NOTHING').run(params.id, me.id);
+      const r = q('INSERT INTO likes VALUES (?, ?) ON CONFLICT DO NOTHING').run(params.id, me.id);
+      if (r.changes) notify(ownerOf(params.id), me.id, 'like', params.id);
       return getPost(params.id, me);
     }],
     ['DELETE', '/api/posts/:id/like', ({ me, params }) => {
       q('DELETE FROM likes WHERE post_id = ? AND user_id = ?').run(params.id, me.id);
+      unnotify(me.id, 'like', 'post_id', params.id);
       return getPost(params.id, me);
     }],
-    ['GET', '/api/posts/:id/comments', ({ me, params }) => q(`SELECT c.id, c.body, c.created_at AS createdAt, u.username,
-        (c.user_id = :me OR p.user_id = :me) AS canDelete
-      FROM comments c JOIN users u ON u.id = c.user_id JOIN posts p ON p.id = c.post_id
-      WHERE c.post_id = :id ORDER BY c.id LIMIT 500`).all({ me: me.id, id: params.id })],
+    ['PUT', '/api/posts/:id/save', ({ me, params }) => {
+      getPost(params.id, me);
+      q('INSERT INTO saves VALUES (?, ?) ON CONFLICT DO NOTHING').run(me.id, params.id);
+      return {};
+    }],
+    ['DELETE', '/api/posts/:id/save', ({ me, params }) => {
+      q('DELETE FROM saves WHERE user_id = ? AND post_id = ?').run(me.id, params.id);
+      return {};
+    }],
+    ['GET', '/api/posts/:id/comments', ({ me, params }) => {
+      getPost(params.id, me);
+      return q(`SELECT c.id, c.body, c.created_at AS createdAt, u.username, u.name, u.avatar,
+          c.user_id = :me AS mine, (c.user_id = :me OR p.user_id = :me) AS canDelete
+        FROM comments c JOIN users u ON u.id = c.user_id JOIN posts p ON p.id = c.post_id
+        WHERE c.post_id = :id AND ${visible('c.user_id')} ORDER BY c.id LIMIT 500`).all({ me: me.id, id: params.id })
+        .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, user: shapeUser(c), mine: !!c.mine, canDelete: !!c.canDelete }));
+    }],
     ['POST', '/api/posts/:id/comments', ({ me, params, body }) => {
       getPost(params.id, me);
       const t = text(body.body, 500, 'Yorum') || fail(400, 'Boş yorum gönderilemez.');
       const r = q('INSERT INTO comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)').run(params.id, me.id, t, Date.now());
-      return { id: Number(r.lastInsertRowid) };
+      const id = Number(r.lastInsertRowid);
+      const owner = ownerOf(params.id);
+      notify(owner, me.id, 'comment', params.id, id);
+      const names = new Set([...t.toLowerCase().matchAll(/@([a-z0-9_.]*[a-z0-9_])/g)].map((m) => m[1]));
+      for (const name of [...names].slice(0, 5)) {
+        const u = q(`SELECT id FROM users u WHERE username = :name AND ${visible('u.id')}`).get({ name, me: me.id });
+        if (u && u.id !== owner) notify(u.id, me.id, 'mention', params.id, id);
+      }
+      return { id };
     }],
     ['DELETE', '/api/comments/:id', ({ me, params }) => {
       const r = q(`DELETE FROM comments WHERE id = :id AND (user_id = :me OR post_id IN
@@ -268,21 +379,78 @@ export function createApp({ dataDir, recognizer = recognize }) {
       return r.changes ? {} : fail(404, 'Yorum bulunamadı.');
     }],
 
-    ['GET', '/api/users', ({ query }) => {
-      const s = (query.get('q') ?? '').trim().replace(/^@/, '').toLowerCase().slice(0, 40);
+    ['GET', '/api/users', ({ me, query }) => {
+      const s = (query.get('q') ?? '').trim().replace(/^@/, '').slice(0, 40);
       if (!s) return [];
-      return q('SELECT * FROM users WHERE instr(username, ?) > 0 ORDER BY instr(username, ?), username LIMIT 20').all(s, s).map(shapeUser);
+      return q(`${LIST_USER} WHERE (instr(u.username, :user) > 0 OR instr(kucuk(u.name), :name) > 0) AND ${visible('u.id')}
+        ORDER BY instr(u.username, :user) = 0, instr(u.username, :user), u.username LIMIT 20`)
+        .all({ me: me.id, user: s.toLowerCase(), name: s.toLocaleLowerCase('tr') }).map(shapeListed);
     }],
-    ['GET', '/api/users/:name', ({ params }) => {
-      const u = q('SELECT * FROM users WHERE username = ?').get(params.name) ?? fail(404, 'Böyle bir kullanıcı yok.');
-      return { ...shapeUser(u), createdAt: u.created_at, ...badges(u.id) };
+    // Öneri: takip etmediğin, en çok takip edilen ve paylaşımı olan hesaplar
+    ['GET', '/api/suggestions', ({ me }) => q(`${LIST_USER} WHERE u.id <> :me AND ${visible('u.id')}
+        AND NOT EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followed_id = u.id)
+        AND EXISTS (SELECT 1 FROM posts WHERE user_id = u.id)
+      ORDER BY (SELECT COUNT(*) FROM follows WHERE followed_id = u.id) DESC, u.id DESC LIMIT 8`).all({ me: me.id }).map(shapeListed)],
+    ['GET', '/api/users/:name', ({ me, params }) => {
+      const u = getUser(params.name, me);
+      const count = (col) => q(`SELECT COUNT(*) AS n FROM follows WHERE ${col} = ?`).get(u.id).n;
+      const { stats, badges: list } = badges(u.id);
+      const places = q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, COUNT(*) AS posts, MIN(p.taken_at) AS firstAt, p.tz
+        FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = ? GROUP BY pl.id ORDER BY firstAt DESC LIMIT 200`).all(u.id);
+      return { ...shapeMe(u), createdAt: u.created_at, badges: list, places,
+        stats: { ...stats, followers: count('followed_id'), following: count('follower_id') },
+        following: !!q('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(me.id, u.id),
+        followsMe: !!q('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(u.id, me.id) };
     }],
-    ['GET', '/api/places', () => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, COUNT(*) AS posts,
-        (SELECT '/photos/' || photo FROM posts WHERE place_id = pl.id ORDER BY id DESC LIMIT 1) AS cover
-      FROM places pl JOIN posts p ON p.place_id = pl.id GROUP BY pl.id ORDER BY posts DESC, MAX(p.id) DESC LIMIT 30`).all()],
-    ['GET', '/api/places/:id', ({ params }) => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind,
-        COUNT(p.id) AS posts, COUNT(DISTINCT p.user_id) AS visitors
-      FROM places pl LEFT JOIN posts p ON p.place_id = pl.id WHERE pl.id = ? GROUP BY pl.id`).get(params.id) ?? fail(404, 'Bu mekan bulunamadı.')],
+    ...[['followers', 'follower_id', 'followed_id'], ['following', 'followed_id', 'follower_id']].map(([list, who, of]) =>
+      ['GET', `/api/users/:name/${list}`, ({ me, params }) => q(`${LIST_USER} JOIN follows f ON f.${who} = u.id
+        WHERE f.${of} = :id AND ${visible('u.id')} ORDER BY f.created_at DESC LIMIT 500`)
+        .all({ me: me.id, id: getUser(params.name, me).id }).map(shapeListed)]),
+    ['PUT', '/api/users/:name/follow', ({ me, params }) => {
+      const u = getUser(params.name, me);
+      if (u.id === me.id) fail(400, 'Kendini takip edemezsin.');
+      const r = q('INSERT INTO follows VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(me.id, u.id, Date.now());
+      if (r.changes) notify(u.id, me.id, 'follow');
+      return {};
+    }],
+    ['DELETE', '/api/users/:name/follow', ({ me, params }) => {
+      const u = getUser(params.name, me);
+      q('DELETE FROM follows WHERE follower_id = ? AND followed_id = ?').run(me.id, u.id);
+      unnotify(me.id, 'follow', 'user_id', u.id);
+      return {};
+    }],
+    ['PUT', '/api/users/:name/block', ({ me, params }) => {
+      const u = getUser(params.name, me);
+      if (u.id === me.id) fail(400, 'Kendini engelleyemezsin.');
+      q('INSERT INTO blocks VALUES (?, ?) ON CONFLICT DO NOTHING').run(me.id, u.id);
+      q('DELETE FROM follows WHERE (follower_id = :a AND followed_id = :b) OR (follower_id = :b AND followed_id = :a)').run({ a: me.id, b: u.id });
+      return {};
+    }],
+    ['DELETE', '/api/users/:name/block', ({ me, params }) => {
+      q('DELETE FROM blocks WHERE user_id = ? AND blocked_id = (SELECT id FROM users WHERE username = ?)').run(me.id, params.name);
+      return {};
+    }],
+    ['POST', '/api/reports', ({ me, body }) => {
+      if (!REASONS.includes(body.reason)) fail(400, 'Bir neden seç.');
+      let id;
+      if (body.kind === 'post') ({ id } = getPost(Number(body.id), me));
+      else if (body.kind === 'user') ({ id } = getUser(String(body.id), me));
+      else if (body.kind === 'comment') id = q('SELECT id FROM comments WHERE id = ?').get(Number(body.id))?.id;
+      if (!id) fail(404, 'Şikâyet edilen içerik bulunamadı.');
+      q('INSERT INTO reports (reporter_id, kind, target_id, reason, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+        .run(me.id, body.kind, id, body.reason, Date.now());
+      return {};
+    }],
+    ['GET', '/api/places', ({ me, query }) => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, COUNT(*) AS posts,
+        (SELECT '/photos/' || photo FROM posts x WHERE place_id = pl.id AND ${visible('x.user_id')} ORDER BY id DESC LIMIT 1) AS cover
+      FROM places pl JOIN posts p ON p.place_id = pl.id
+      WHERE ${visible('p.user_id')} AND instr(kucuk(pl.name || ' ' || COALESCE(pl.city, '')), :term) > 0
+      GROUP BY pl.id ORDER BY posts DESC, MAX(p.id) DESC LIMIT 20`)
+      .all({ me: me.id, term: (query.get('q') ?? '').trim().slice(0, 60).toLocaleLowerCase('tr') })],
+    ['GET', '/api/places/:id', ({ me, params }) => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind,
+        COUNT(p.id) AS posts, COUNT(DISTINCT p.user_id) AS visitors, MAX(p.user_id = :me) AS visited
+      FROM places pl LEFT JOIN posts p ON p.place_id = pl.id AND ${visible('p.user_id')}
+      WHERE pl.id = :id GROUP BY pl.id`).get({ me: me.id, id: params.id }) ?? fail(404, 'Bu mekan bulunamadı.')],
   ].map(([method, pattern, handler, open]) => ({
     method, handler, open,
     re: new RegExp(`^${pattern.replace(':id', '(?<id>\\d{1,15})').replace(':name', '(?<name>[a-z0-9_.]+)')}$`),
@@ -324,6 +492,11 @@ export function createApp({ dataDir, recognizer = recognize }) {
         const [route, m] = hits.find(([r]) => r.method === req.method) ?? fail(hits.length ? 405 : 404, 'Bulunamadı.');
         const me = currentUser(req);
         if (!route.open && !me) fail(401, 'Önce giriş yap.');
+        if (me && req.method !== 'GET') {
+          const n = (writes.get(me.id) ?? 0) + 1;
+          writes.set(me.id, n);
+          if (n > 90) fail(429, 'Çok hızlı gidiyorsun. Bir dakika sonra tekrar dene.');
+        }
         const params = { ...m.groups };
         if (params.id) params.id = Number(params.id);
         const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) ? await readBody(req) : null;

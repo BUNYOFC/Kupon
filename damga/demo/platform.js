@@ -1,0 +1,157 @@
+// Deneme sürümü: sunucunun yerini tarayıcı belleği tutar, konum elle seçilir.
+// server.js ile aynı adresleri ve aynı yanıt biçimlerini sunar.
+import { landmarks } from './landmarks.js';
+import { seed } from './seed.js';
+
+export const demo = true;
+const KEY = 'damga-deneme-2';
+let D;
+try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
+if (!D?.posts) D = seed(landmarks);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* yer doldu: bellekte sürer */ } };
+
+const rad = (d) => (d * Math.PI) / 180;
+function distance(a, b) {
+  const s = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(s));
+}
+const near = (point) => landmarks.map((l) => ({ ...l, landmark: true, distance: Math.round(distance(point, l)) }))
+  .filter((l) => l.distance <= l.radius).sort((a, b) => a.distance / a.radius - b.distance / b.radius).slice(0, 4);
+
+const fail = (m) => { throw new Error(m); };
+const tr = (s) => (s ?? '').toLocaleLowerCase('tr');
+const where = (p) => [p.district, p.city].filter(Boolean).join(', ');
+const user = (n) => ({ username: n, name: D.users[n].name, avatar: D.users[n].avatar ?? null });
+const follows = (a, b) => D.follows.some(([x, y]) => x === a && y === b);
+const blocked = (n) => D.blocks.includes(n);
+const listed = (n) => ({ ...user(n), bio: D.users[n].bio, following: follows(D.me, n) });
+const mine = () => ({ ...user(D.me), bio: D.users[D.me].bio });
+const findUser = (n) => (D.users[n] && !blocked(n) ? n : fail('Böyle bir kullanıcı yok.'));
+const visible = () => D.posts.filter((p) => !blocked(p.user));
+const findPost = (id) => visible().find((p) => p.id === id) ?? fail('Bu damga bulunamadı.');
+const commentsOf = (id) => D.comments.filter((c) => c.post === id && !blocked(c.user));
+const shape = (p) => ({ id: p.id, photo: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: D.places[p.place],
+  likes: p.likes, liked: !!p.liked, saved: !!p.saved, comments: commentsOf(p.id).length });
+
+function placeFor(b) {
+  const spot = near(b)[0]; const w = where(spot);
+  const { district, city } = spot;
+  if (b.placeKey === 'area') { D.places[`area:${w}`] ??= { id: ++D.next, name: w, district, city, kind: 'area' }; return `area:${w}`; }
+  if (b.placeKey !== 'custom') return b.placeKey;
+  const name = b.placeName.trim();
+  if (name.length < 2) fail('Mekanın adını yaz.');
+  const key = `custom:${w}:${tr(name)}`;
+  D.places[key] ??= { id: ++D.next, name, district, city, kind: 'custom' };
+  return key;
+}
+function placeStats(q) {
+  return Object.entries(D.places).map(([key, p]) => {
+    const ps = visible().filter((x) => x.place === key);
+    return { ...p, posts: ps.length, cover: ps[0]?.photo, visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
+  }).filter((p) => p.posts && tr(`${p.name} ${p.city}`).includes(tr(q))).sort((a, b) => b.posts - a.posts);
+}
+function profile(n) {
+  const ps = D.posts.filter((p) => p.user === n);
+  const places = [...new Set(ps.map((p) => p.place))].map((k) => {
+    const here = ps.filter((p) => p.place === k);
+    return { ...D.places[k], posts: here.length, firstAt: here.at(-1).takenAt, tz: here.at(-1).tz };
+  });
+  const cities = new Set(places.map((p) => p.city)).size;
+  const hour = (p) => Number(new Intl.DateTimeFormat('en', { timeZone: p.tz, hour: 'numeric', hourCycle: 'h23' }).format(p.takenAt));
+  const badges = [['İlk damga', 'İlk fotoğrafını paylaş', ps.length, 1], ['Kâşif', '5 farklı mekan', places.length, 5],
+    ['Simge avcısı', '10 ünlü yer', places.filter((p) => p.kind === 'landmark').length, 10], ['Şehirlerarası', '3 farklı il', cities, 3],
+    ['Gece kuşu', '22.00–04.00 arası bir damga', ps.filter((p) => hour(p) >= 22 || hour(p) < 4).length, 1], ['Gün doğumu', '04.00–07.00 arası bir damga', ps.filter((p) => hour(p) >= 4 && hour(p) < 7).length, 1],
+  ].map(([name, hint, have, need]) => ({ name, hint, have: Math.min(have, need), need, earned: have >= need }));
+  return { ...listed(n), createdAt: D.users[n].createdAt, places, badges, followsMe: follows(n, D.me),
+    stats: { posts: ps.length, places: places.length, cities, followers: D.follows.filter(([, b]) => b === n).length, following: D.follows.filter(([a]) => a === n).length } };
+}
+const setFlag = (id, flag, on) => {
+  const p = findPost(id);
+  if (!!p[flag] !== on) { p[flag] = on; if (flag === 'liked') p.likes += on ? 1 : -1; }
+  return shape(p);
+};
+
+const ROUTES = {
+  'POST /register': (_, b) => {
+    const n = b.username.trim().toLowerCase();
+    if (!/^[a-z0-9_.]{3,20}$/.test(n)) fail('Kullanıcı adı 3–20 karakter olmalı; harf (a–z), rakam, nokta ve alt çizgi kullanılabilir.');
+    if (D.users[n]?.sample) fail('Bu kullanıcı adı alınmış.');
+    if (!D.users[n]) {
+      D.users[n] = { name: '', bio: '', createdAt: Date.now() };
+      for (const [i, who] of ['zeynepyolda', 'elif_geziyor'].entries()) { // bildirimler denenebilsin
+        D.follows.push([who, n]);
+        D.notes.unshift({ id: ++D.next, kind: 'follow', user: who, createdAt: Date.now() + i });
+      }
+    }
+    D.me = n; return mine();
+  },
+  'POST /logout': () => { D.me = null; return {}; },
+  'GET /me': () => mine(),
+  'PATCH /me': (_, b) => { for (const k of ['name', 'bio', 'avatar']) if (k in b) D.users[D.me][k] = b[k].trim(); return mine(); },
+  'DELETE /me': () => { D = seed(landmarks); return {}; },
+  'GET /me/blocked': () => D.blocks.map(user),
+  'GET /notifications': () => D.notes.filter((n) => !blocked(n.user)).map((n) => ({ ...n, fresh: n.createdAt > D.seen, user: listed(n.user) })),
+  'GET /notifications/count': () => ({ count: D.notes.filter((n) => !blocked(n.user) && n.createdAt > D.seen).length }),
+  'POST /notifications/seen': () => { D.seen = Date.now(); return {}; },
+  'POST /nearby': (_, b) => { const c = near(b); return { candidates: c, area: c[0] }; },
+  'GET /posts': (_, __, q) => {
+    let ps = visible();
+    if (q.has('user')) ps = ps.filter((p) => p.user === q.get('user'));
+    if (q.has('place')) ps = ps.filter((p) => D.places[p.place].id === Number(q.get('place')));
+    if (q.has('feed')) ps = ps.filter((p) => p.user === D.me || follows(D.me, p.user));
+    if (q.has('saved')) ps = ps.filter((p) => p.saved);
+    return { posts: ps.map(shape), more: false };
+  },
+  'POST /posts': (_, b) => {
+    const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0 };
+    D.posts.unshift(p); return shape(p);
+  },
+  'GET /posts/:': (id) => shape(findPost(+id)),
+  'DELETE /posts/:': (id) => { D.posts = D.posts.filter((p) => p.id !== +id); D.comments = D.comments.filter((c) => c.post !== +id); return {}; },
+  'PUT /posts/:/like': (id) => setFlag(+id, 'liked', true),
+  'DELETE /posts/:/like': (id) => setFlag(+id, 'liked', false),
+  'PUT /posts/:/save': (id) => setFlag(+id, 'saved', true),
+  'DELETE /posts/:/save': (id) => setFlag(+id, 'saved', false),
+  'GET /posts/:/comments': (id) => commentsOf(+id).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, user: user(c.user), mine: c.user === D.me, canDelete: c.user === D.me || findPost(+id).user === D.me })),
+  'POST /posts/:/comments': (id, b) => {
+    if (!b.body.trim()) fail('Boş yorum gönderilemez.');
+    D.comments.push({ id: ++D.next, post: +id, user: D.me, body: b.body.trim(), createdAt: Date.now() }); return {};
+  },
+  'DELETE /comments/:': (id) => { D.comments = D.comments.filter((c) => c.id !== +id); return {}; },
+  'GET /users': (_, __, q) => {
+    const s = tr(q.get('q').replace(/^@/, ''));
+    return Object.keys(D.users).filter((n) => !blocked(n) && (n.includes(s) || tr(D.users[n].name).includes(s))).map(listed);
+  },
+  'GET /suggestions': () => Object.keys(D.users).filter((n) => n !== D.me && !blocked(n) && !follows(D.me, n) && D.posts.some((p) => p.user === n)).map(listed),
+  'GET /users/:': (n) => profile(findUser(n)),
+  'GET /users/:/followers': (n) => D.follows.filter(([a, b]) => b === n && !blocked(a)).map(([a]) => listed(a)),
+  'GET /users/:/following': (n) => D.follows.filter(([a, b]) => a === n && !blocked(b)).map(([, b]) => listed(b)),
+  'PUT /users/:/follow': (n) => { if (!follows(D.me, n)) D.follows.unshift([D.me, n]); return {}; },
+  'DELETE /users/:/follow': (n) => { D.follows = D.follows.filter(([a, b]) => a !== D.me || b !== n); return {}; },
+  'PUT /users/:/block': (n) => { D.blocks.push(n); D.follows = D.follows.filter(([a, b]) => !(a === D.me && b === n) && !(a === n && b === D.me)); return {}; },
+  'DELETE /users/:/block': (n) => { D.blocks = D.blocks.filter((x) => x !== n); return {}; },
+  'POST /reports': () => ({}),
+  'GET /places': (_, __, q) => placeStats(q.get('q') ?? ''),
+  'GET /places/:': (id) => placeStats('').find((p) => p.id === +id) ?? { ...Object.values(D.places).find((p) => p.id === +id), posts: 0, visitors: 0 },
+};
+
+export async function api(method, url, body = {}) {
+  const [path, qs] = url.split('?');
+  const parts = path.split('/'); // ['', 'posts', '12', 'like']
+  let key = `${method} ${path}`; let arg;
+  if (!ROUTES[key]) { arg = parts[2]; parts[2] = ':'; key = `${method} ${parts.join('/')}`; }
+  if (!ROUTES[key]) fail('Bulunamadı.');
+  const out = structuredClone(ROUTES[key](arg, body, new URLSearchParams(qs)));
+  if (method !== 'GET') save();
+  return out;
+}
+export const currentUser = async () => (D.me ? mine() : null);
+
+let spot = 'landmark:kiz-kulesi';
+export const locate = async () => {
+  const l = landmarks.find((x) => x.key === spot);
+  return { lat: l.lat + 0.0006, lng: l.lng + 0.0003, accuracy: 10 };
+};
+export const spotPicker = (h, find) => h('label', { class: 'field' }, 'Deneme konumu', h('select', { onchange: (e) => { spot = e.target.value; find(); } },
+  landmarks.map((l) => h('option', { value: l.key, selected: l.key === spot }, `${l.name}, ${l.city}`))),
+h('span', { class: 'hint' }, 'Gerçek uygulama yerini GPS’ten bulur.'));
