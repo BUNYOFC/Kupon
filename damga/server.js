@@ -6,6 +6,8 @@ import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { recognize } from './places.js';
 import { storyOf } from './stories.js';
+import { landmarks } from './landmarks.js';
+import { routes as tours, progress, completed } from './routes.js';
 import { recap, recapYears } from './public/recap.js';
 
 const scrypt = promisify(scryptCb);
@@ -218,6 +220,9 @@ export function createApp({ dataDir, recognizer = recognize }) {
     await fs.promises.writeFile(path.join(photoDir, file), photo);
     return file;
   }
+  /** Kullanıcının her yere ilk gidişi. */
+  const visitsOf = (userId) => new Map(q(`SELECT pl.key, MIN(p.taken_at) AS at, p.tz FROM posts p JOIN places pl ON pl.id = p.place_id
+    WHERE p.user_id = ? GROUP BY pl.id`).all(userId).map((r) => [r.key, r]));
   const recapRows = (me) => q(`SELECT p.id, p.taken_at, p.tz, pl.id AS placeId, pl.name, pl.city, pl.kind,
       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes
     FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = ?`).all(me.id)
@@ -236,7 +241,14 @@ export function createApp({ dataDir, recognizer = recognize }) {
       const r = q('INSERT INTO users (username, password, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
         .run(username, hash, Date.now());
       if (!r.changes) fail(409, 'Bu kullanıcı adı alınmış.');
-      startSession(ctx, r.lastInsertRowid);
+      const id = Number(r.lastInsertRowid);
+      // Davetle gelen kişi ile davet eden birbirini takip eder.
+      const host = typeof ctx.body.invitedBy === 'string' && q('SELECT id FROM users WHERE username = ?').get(ctx.body.invitedBy);
+      if (host && host.id !== id) {
+        for (const [a, b] of [[id, host.id], [host.id, id]]) q('INSERT INTO follows VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(a, b, Date.now());
+        notify(host.id, id, 'invite');
+      }
+      startSession(ctx, id);
       return { username, name: '', bio: '', avatar: null };
     }, true],
     ['POST', '/api/login', async (ctx) => {
@@ -255,6 +267,9 @@ export function createApp({ dataDir, recognizer = recognize }) {
       startSession(ctx, user.id);
       return shapeMe(user);
     }, true],
+    // Davet sayfası giriş yapmadan açılır; yalnızca ad döner.
+    ['GET', '/api/invite/:name', ({ params }) => q('SELECT username, name FROM users WHERE username = ?').get(params.name)
+      ?? fail(404, 'Bu davet bağlantısı geçersiz.'), true],
     ['POST', '/api/logout', (ctx) => {
       q('DELETE FROM sessions WHERE token = ?').run(sha(tokenOf(ctx.req)));
       setCookie(ctx, '', 0);
@@ -312,9 +327,11 @@ export function createApp({ dataDir, recognizer = recognize }) {
         q('INSERT INTO places (key, name, district, city, kind) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
           .run(place.key, place.name, place.district ?? null, place.city ?? null, place.kind);
         const { id: placeId } = q('SELECT id FROM places WHERE key = ?').get(place.key);
+        const first = place.kind !== 'area' && !q('SELECT 1 FROM posts WHERE place_id = ?').get(placeId);
+        const had = new Set(completed(visitsOf(me.id)).map((t) => t.slug));
         const r = q('INSERT INTO posts (user_id, place_id, photo, note, taken_at, tz, hour) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(me.id, placeId, file, note, takenAt, tz, hour);
-        return getPost(r.lastInsertRowid, me);
+        return { ...getPost(r.lastInsertRowid, me), first, completed: completed(visitsOf(me.id)).filter((t) => !had.has(t.slug)) };
       } catch (e) { await removePhoto(file); throw e; }
     }],
     ['GET', '/api/posts', ({ me, query }) => {
@@ -419,7 +436,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
         FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = ? GROUP BY pl.id ORDER BY firstAt DESC LIMIT 200`).all(u.id);
       const provinces = q(`SELECT DISTINCT pl.city FROM posts p JOIN places pl ON pl.id = p.place_id
         WHERE p.user_id = ? AND pl.city IS NOT NULL`).all(u.id).map((r) => r.city);
-      return { ...shapeMe(u), createdAt: u.created_at, badges: list, places, provinces,
+      return { ...shapeMe(u), createdAt: u.created_at, badges: list, places, provinces, tours: completed(visitsOf(u.id)),
         stats: { ...stats, followers: count('followed_id'), following: count('follower_id') },
         following: !!q('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(me.id, u.id),
         followsMe: !!q('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(u.id, me.id) };
@@ -463,6 +480,14 @@ export function createApp({ dataDir, recognizer = recognize }) {
         .run(me.id, body.kind, id, body.reason, Date.now());
       return {};
     }],
+    ['GET', '/api/landmarks', ({ query }) => landmarks.filter((l) => l.city === query.get('city'))
+      .map(({ key, name, district, city, lat, lng }) => ({ name, district, city, lat, lng, story: storyOf(key) }))],
+    ['GET', '/api/routes', ({ me }) => { const v = visitsOf(me.id); return tours.map((t) => progress(t, v)); }],
+    ['GET', '/api/routes/:name', ({ me, params }) => {
+      const tour = tours.find((t) => t.slug === params.name) ?? fail(404, 'Böyle bir rota yok.');
+      const v = visitsOf(me.id);
+      return { ...progress(tour, v), stops: tour.stops.map((s) => ({ name: s.name, district: s.district, city: s.city, lat: s.lat, lng: s.lng, story: storyOf(s.key), at: v.get(s.key)?.at ?? null, tz: v.get(s.key)?.tz ?? null })) };
+    }],
     ['GET', '/api/places', ({ me, query }) => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, COUNT(*) AS posts,
         (SELECT '/photos/' || photo FROM posts x WHERE place_id = pl.id AND ${visible('x.user_id')} ORDER BY id DESC LIMIT 1) AS cover
       FROM places pl JOIN posts p ON p.place_id = pl.id
@@ -475,7 +500,10 @@ export function createApp({ dataDir, recognizer = recognize }) {
       FROM places pl LEFT JOIN posts p ON p.place_id = pl.id AND ${visible('p.user_id')}
       WHERE pl.id = :id GROUP BY pl.id`).get({ me: me.id, id: params.id }) ?? fail(404, 'Bu mekan bulunamadı.');
       const { key, ...rest } = p;
-      return { ...rest, story: storyOf(key) };
+      // Engellenen biri ilk basansa yerine başkası yazılmaz, satır gösterilmez.
+      const f = p.kind === 'area' ? null : q(`SELECT u.username, u.name, u.avatar, p.taken_at AS at, p.tz, ${visible('u.id')} AS ok
+        FROM posts p JOIN users u ON u.id = p.user_id WHERE p.place_id = :id ORDER BY p.id LIMIT 1`).get({ me: me.id, id: params.id });
+      return { ...rest, story: storyOf(key), first: f?.ok ? { user: shapeUser(f), at: f.at, tz: f.tz } : null };
     }],
   ].map(([method, pattern, handler, open]) => ({
     method, handler, open,

@@ -36,6 +36,11 @@ Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, verit
   Damganın ili boyanır; yurt dışındaki damgalar sayıya girmez.
 - **Hikâyeler:** `stories.js` içinde, yalnızca `landmarks.js` listesindeki yerler için. Yeni ünlü yer
   eklerken hikâyesini de ekle; testler eksik olanı yakalar.
+- **Rotalar:** `routes.js` içinde; duraklar `landmarks.js` anahtarlarıdır. Hepsine damga basan özel mühür kazanır.
+- **Davet:** `/davet/<kullanıcı adı>` bağlantısıyla hesap açan kişi ile davet eden birbirini takip eder.
+- **İlk basan:** Bir yerdeki en eski damganın sahibidir. O damga silinirse sıradaki kişiye geçer.
+- **Basılacak pasaport:** `/pasaport/<yıl>` A4 bir sayfadır, tarayıcının yazdırma penceresinden PDF olarak
+  kaydedilir. Baskı siparişi, ödeme ve kargo yoktur.
 - **Yıl özeti:** Hesap `public/recap.js` içinde. 15 Aralık–15 Ocak arasında akışta duyurulur, profilden
   her zaman açılır; yalnızca kişinin kendisi görür.
 - **Bir yıl önce bugün:** Önceki yıllarda aynı gün basılan damgalar akışın başında gösterilir.

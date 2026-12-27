@@ -1,12 +1,13 @@
 // Deneme sürümü: sunucunun yerini tarayıcı belleği tutar, konum elle seçilir.
 // server.js ile aynı adresleri ve aynı yanıt biçimlerini sunar.
 import { landmarks } from './landmarks.js';
+import { routes, progress, completed } from './routes.js';
 import { recap, recapYears } from './recap.js';
 import { storyOf } from './stories.js';
 import { seed } from './seed.js';
 
 export const demo = true;
-const KEY = 'damga-deneme-4';
+const KEY = 'damga-deneme-5';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
@@ -64,9 +65,14 @@ function profile(n) {
     ['Simge avcısı', '10 ünlü yer', places.filter((p) => p.kind === 'landmark').length, 10], ['Şehirlerarası', '3 farklı il', cities, 3],
     ['Gece kuşu', '22.00–04.00 arası bir damga', ps.filter((p) => hour(p) >= 22 || hour(p) < 4).length, 1], ['Gün doğumu', '04.00–07.00 arası bir damga', ps.filter((p) => hour(p) >= 4 && hour(p) < 7).length, 1],
   ].map(([name, hint, have, need]) => ({ name, hint, have: Math.min(have, need), need, earned: have >= need }));
-  return { ...listed(n), createdAt: D.users[n].createdAt, places, provinces: [...new Set(places.map((p) => p.city))], badges, followsMe: follows(n, D.me),
+  return { ...listed(n), createdAt: D.users[n].createdAt, places, tours: completed(visitsOf(n)), provinces: [...new Set(places.map((p) => p.city))], badges, followsMe: follows(n, D.me),
     stats: { posts: ps.length, places: places.length, cities, followers: D.follows.filter(([, b]) => b === n).length, following: D.follows.filter(([a]) => a === n).length } };
 }
+const visitsOf = (n) => {
+  const v = new Map();
+  for (const p of D.posts) if (p.user === n && !(v.get(p.place)?.at < p.takenAt)) v.set(p.place, { at: p.takenAt, tz: p.tz });
+  return v;
+};
 const recapRows = () => D.posts.filter((p) => p.user === D.me).map((p) => ({ ...p, place: D.places[p.place] }));
 const setFlag = (id, flag, on) => {
   const p = findPost(id);
@@ -121,7 +127,10 @@ const ROUTES = {
   },
   'POST /posts': (_, b) => {
     const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0 };
-    D.posts.unshift(p); return shape(p);
+    const first = !p.place.startsWith('area:') && !D.posts.some((x) => x.place === p.place);
+    const had = new Set(completed(visitsOf(D.me)).map((t) => t.slug));
+    D.posts.unshift(p);
+    return { ...shape(p), first, completed: completed(visitsOf(D.me)).filter((t) => !had.has(t.slug)) };
   },
   'GET /recap': () => recapYears(recapRows()),
   'GET /recap/:': (y) => {
@@ -153,8 +162,27 @@ const ROUTES = {
   'PUT /users/:/block': (n) => { D.blocks.push(n); D.follows = D.follows.filter(([a, b]) => !(a === D.me && b === n) && !(a === n && b === D.me)); return {}; },
   'DELETE /users/:/block': (n) => { D.blocks = D.blocks.filter((x) => x !== n); return {}; },
   'POST /reports': () => ({}),
+  'GET /landmarks': (_, __, q) => landmarks.filter((l) => l.city === q.get('city')).map((l) => ({ ...l, story: storyOf(l.key) })),
+  'GET /routes': () => { const v = visitsOf(D.me); return routes.map((t) => progress(t, v)); },
+  'GET /routes/:': (slug) => {
+    const t = routes.find((x) => x.slug === slug) ?? fail('Böyle bir rota yok.'); const v = visitsOf(D.me);
+    return { ...progress(t, v), stops: t.stops.map((s) => ({ ...s, story: storyOf(s.key), at: v.get(s.key)?.at ?? null, tz: v.get(s.key)?.tz ?? null })) };
+  },
+  // Yalnızca deneme sürümünde: davet edilen biri katılmış gibi yapar.
+  'POST /demo-invite': () => {
+    if (D.users.yeni_arkadas) fail('Örnek arkadaşın zaten katıldı.');
+    D.users.yeni_arkadas = { name: 'Örnek arkadaş', bio: 'Davetinle geldim', createdAt: Date.now(), sample: true };
+    D.follows.push(['yeni_arkadas', D.me], [D.me, 'yeni_arkadas']);
+    D.notes.unshift({ id: ++D.next, kind: 'invite', user: 'yeni_arkadas', createdAt: Date.now() });
+    return {};
+  },
   'GET /places': (_, __, q) => placeStats(q.get('q') ?? ''),
-  'GET /places/:': (id) => placeStats('').find((p) => p.id === +id) ?? { ...Object.values(D.places).find((p) => p.id === +id), posts: 0, visitors: 0 },
+  'GET /places/:': (id) => {
+    const p = placeStats('').find((x) => x.id === +id);
+    if (!p) return { ...Object.values(D.places).find((x) => x.id === +id), posts: 0, visitors: 0 };
+    const f = D.posts.filter((x) => D.places[x.place].id === +id).reduce((a, b) => (b.takenAt < a.takenAt ? b : a));
+    return { ...p, first: p.kind === 'area' || blocked(f.user) ? null : { user: user(f.user), at: f.takenAt, tz: f.tz } };
+  },
 };
 
 export async function api(method, url, body = {}) {

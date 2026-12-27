@@ -11,6 +11,7 @@ const { landmarks } = await import('../landmarks.js');
 const { storyOf } = await import('../stories.js');
 const { provinces } = await import('../public/provinces.js');
 const { recap, recapYears } = await import('../public/recap.js');
+const { routes } = await import('../routes.js');
 const { nearbyLandmarks, parseGeocode } = await import('../places.js');
 
 const PHOTO = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]).toString('base64')}`;
@@ -254,4 +255,46 @@ test('yıl özeti yalnızca kendi damgalarını sayar', async (t) => {
   const r = (await ayse('GET', `/api/recap/${year}`)).body;
   assert.deepEqual([r.posts, r.best.id, r.provinces], [1, post.id, ['İstanbul']]);
   assert.equal((await can('GET', `/api/recap/${year}`)).status, 404);
+});
+
+test('rotalar yalnızca listedeki yerlerden oluşur', () => {
+  for (const r of routes) {
+    assert.match(r.slug, /^[a-z0-9_.]+$/);
+    assert.ok(r.stops.every(Boolean), r.slug);
+    assert.equal(new Set(r.stops).size, r.stops.length);
+  }
+});
+
+test('davetle gelen ile davet eden takipleşir', async (t) => {
+  const client = await start(t);
+  const ayse = await signup(client, 'ayse');
+  const can = client();
+  assert.deepEqual((await can('GET', '/api/invite/ayse')).body, { username: 'ayse', name: '' });
+  assert.equal((await can('GET', '/api/invite/yok')).status, 404);
+  await can('POST', '/api/register', { username: 'can', password: 'gizli-sifre', invitedBy: 'ayse' });
+  const p = (await can('GET', '/api/users/ayse')).body;
+  assert.deepEqual([p.following, p.followsMe], [true, true]);
+  assert.equal((await ayse('GET', '/api/notifications')).body[0].kind, 'invite');
+  assert.equal((await client()('POST', '/api/register', { username: 'eve', password: 'gizli-sifre', invitedBy: 'yok' })).status, 200);
+});
+
+test('ilk basan ve rota tamamlama', async (t) => {
+  const client = await start(t);
+  const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const a = (await ayse('POST', '/api/posts', base)).body;
+  assert.equal(a.first, true);
+  assert.equal((await can('POST', '/api/posts', base)).body.first, false);
+  assert.equal((await can('GET', `/api/places/${a.place.id}`)).body.first.user.username, 'ayse');
+  await ayse('PUT', '/api/users/can/block');
+  assert.equal((await can('GET', `/api/places/${a.place.id}`)).body.first, null);
+
+  const tour = routes.find((r) => r.slug === 'kapadokya');
+  const done = [];
+  for (const s of tour.stops) done.push((await ayse('POST', '/api/posts', { ...base, lat: s.lat, lng: s.lng, placeKey: s.key })).body.completed.map((c) => c.slug));
+  assert.deepEqual(done, [[], [], [], ['kapadokya']]);
+  const again = tour.stops[0];
+  assert.deepEqual((await ayse('POST', '/api/posts', { ...base, lat: again.lat, lng: again.lng, placeKey: again.key })).body.completed, []);
+  assert.equal((await ayse('GET', '/api/routes/kapadokya')).body.done, 4);
+  assert.equal((await ayse('GET', '/api/users/ayse')).body.tours[0].slug, 'kapadokya');
+  assert.equal((await ayse('GET', `/api/landmarks?city=${encodeURIComponent('Sinop')}`)).body[0].name, 'Sinop Cezaevi');
 });
