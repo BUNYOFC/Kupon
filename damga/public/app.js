@@ -403,15 +403,22 @@ function segments(items, start = 0) {
     try { node = await items[i][1](); } catch (e) { node = h('p', { class: 'error pad' }, e.message); }
     if (k === n) body.replaceChildren(node);
   };
-  const btns = items.map(([label, , ic], i) => h('button', { 'aria-label': ic ? label : null, onclick: () => pick(i) }, ic ? icon(ic) : label));
+  const btns = items.map(([label], i) => h('button', { onclick: () => pick(i) }, label));
   return pick(start).then(() => [h('div', { class: 'segments' }, btns), body]);
 }
 
 // ---- Yasal metinler ----
-const legalText = (kind) => h('div', { class: 'legal' }, draft && h('p', { class: 'draft' }, 'Taslak: köşeli parantezli yerler yayından önce doldurulacak.'),
-  LEGAL[kind][1].map(([title, body]) => [h('h2', {}, title), Array.isArray(body) ? h('ul', {}, body.map((x) => h('li', {}, x))) : h('p', {}, body)]).flat(), h('p', { class: 'soft small' }, `Son güncelleme: ${UPDATED}`));
-const legalLink = (kind, label) => h('button', { type: 'button', class: 'plainlink', onclick: (e) => { e.preventDefault(); sheet(LEGAL[kind][0], () => legalText(kind), 'tall'); } }, label);
-const legalPage = (kind) => () => h('div', {}, topbar(LEGAL[kind][0]), h('div', { class: 'pad' }, legalText(kind)));
+/** `open`: kayıt sırasında metnin tamamı açık gösterilir, sayfada bölümler dokununca açılır. */
+const legalText = (kind, open) => h('div', { class: 'legal' },
+  h('div', { class: 'brief' }, h('h2', {}, 'Kısaca'), h('ul', {}, LEGAL[kind][2].map((x) => h('li', {}, x))), h('p', { class: 'small' }, 'Bu özet kolaylık içindir, geçerli olan aşağıdaki metindir.')),
+  h('div', { class: 'group' }, LEGAL[kind][1].map(([title, body]) => h('details', { open }, h('summary', {}, h('span', { class: 'grow' }, title), icon('next')),
+    Array.isArray(body) ? h('ul', {}, body.map((x) => h('li', {}, x))) : h('p', {}, body)))),
+  h('p', { class: 'soft small' }, `Son güncelleme: ${UPDATED}.`, draft && ' Bu metin taslaktır, köşeli parantezli yerler yayından önce doldurulacak.'));
+const legalLink = (kind, label) => h('button', { type: 'button', class: 'plainlink', onclick: (e) => { e.preventDefault(); sheet(LEGAL[kind][0], () => legalText(kind, true), 'tall'); } }, label);
+const legalPage = (kind) => async () => {
+  const kinds = ['kosullar', 'kvkk'];
+  return h('div', {}, topbar('Koşullar ve gizlilik'), await segments([['Kullanım koşulları', () => legalText('kosullar')], ['KVKK metni', () => legalText('kvkk')]], kinds.indexOf(kind)));
+};
 
 // ---- Şifre yenileme ----
 function forgotPage() {
@@ -824,24 +831,26 @@ async function profile(name) {
       if (!us.length) list.append(h('li', { class: 'soft' }, 'Burada henüz kimse yok.'));
     } catch (e) { toast(e.message); }
   };
-  const passport = () => h('div', {}, mine && years.length > 0 && h('div', { class: 'pad' }, h('a', { class: 'btn alt small wide', href: `/pasaport/${years[0]}` }, `${years[0]} pasaportunu bastır`)),
-    u.tours.length > 0 && h('div', { class: 'passport won' }, u.tours.map((t) => h('a', { href: `/rota/${t.slug}`, 'aria-label': `${t.name} rotası tamamlandı` }, tourmark(t)))), u.places.length ? h('div', { class: 'passport' }, u.places.map((p) => h('a', { href: `/m/${p.id}`, 'aria-label': `${p.name}, ${p.posts} damga` }, postmark(p, p.firstAt, p.tz))))
-    : emptyBox('Pasaport boş', mine ? 'Gittiğin her yer buraya bir mühür bırakır.' : 'Henüz hiçbir yere damga basmadı.', mine),
-  h('h2', { class: 'pad' }, 'Rozetler'), h('ul', { class: 'badges pad' }, u.badges.map((b) => h('li', { class: b.earned ? 'on' : null }, h('b', {}, b.name), b.hint,
-    h('span', { class: 'bar', role: 'img', 'aria-label': b.earned ? 'Kazanıldı' : `${b.need} üzerinden ${b.have}` }, h('span', { style: `width:${(b.have / b.need) * 100}%` }))))));
-  return h('div', {}, topbar(u.username, { back: !mine, end: mine ? [iconBtn('invite', 'Arkadaşını davet et', inviteSheet), h('a', { class: 'iconbtn', href: '/ayarlar', 'aria-label': 'Ayarlar' }, icon('gear'))]
+  const passport = () => h('div', { class: 'stack sections' },
+    u.places.length ? h('section', {}, h('h2', {}, 'Mühürler'), h('div', { class: 'passport' }, u.places.map((p) => h('a', { href: `/m/${p.id}`, 'aria-label': `${p.name}, ${p.posts} damga` }, postmark(p, p.firstAt, p.tz)))))
+      : emptyBox('Pasaport boş', mine ? 'Gittiğin her yer buraya bir mühür bırakır.' : 'Henüz hiçbir yere damga basmadı.', mine),
+    u.tours.length > 0 && h('section', {}, h('h2', {}, 'Tamamlanan rotalar'), h('div', { class: 'passport won' }, u.tours.map((t) => h('a', { href: `/rota/${t.slug}`, 'aria-label': `${t.name} rotası tamamlandı` }, tourmark(t))))),
+    h('section', {}, h('h2', {}, `Rozetler (${u.badges.filter((b) => b.earned).length}/${u.badges.length})`), h('ul', { class: 'badges' }, u.badges.map((b) => h('li', { class: b.earned ? 'on' : null }, h('b', {}, b.name), b.hint,
+      h('span', { class: 'bar', role: 'img', 'aria-label': b.earned ? 'Kazanıldı' : `${b.need} üzerinden ${b.have}` }, h('span', { style: `width:${(b.have / b.need) * 100}%` })))))),
+    years.length > 0 && settingGroup('Yıl özeti', setting('stamp', `${years[0]} özeti`, `/ozet/${years[0]}`), setting('doc', `${years[0]} pasaportunu bastır`, `/pasaport/${years[0]}`)));
+  return h('div', {}, topbar(u.username, { back: !mine, end: mine ? h('a', { class: 'iconbtn', href: '/ayarlar', 'aria-label': 'Ayarlar' }, icon('gear'))
     : iconBtn('more', 'Seçenekler', () => menu('Seçenekler', [['Şikâyet et', () => report('user', u.username), true], ['Engelle', () => block(u.username), true]])) }),
-  h('div', { class: 'card id' }, h('div', { class: 'who' }, avatar(u, 'big'), h('div', { class: 'grow' }, h('h2', {}, u.name || u.username), h('p', {}, `@${u.username}`))),
-  u.bio && h('p', { class: 'note bio' }, rich(u.bio)), h('div', { class: 'stats' }, h('span', {}, h('b', {}, num(u.stats.places)), 'mekan'), h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'),
+  h('div', { class: 'card id' }, h('div', { class: 'who' }, avatar(u, 'big'), h('div', { class: 'grow' }, h('h2', {}, u.name || u.username), u.name && h('p', {}, `@${u.username}`), u.bio && h('p', { class: 'bio' }, rich(u.bio)))),
+  h('div', { class: 'stats' }, h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'), h('span', {}, h('b', {}, num(u.stats.places)), 'mekan'),
     h('button', { onclick: people('followers', 'Takipçiler') }, followers, 'takipçi'), h('button', { onclick: people('following', 'Takip edilenler') }, h('b', {}, num(u.stats.following)), 'takip'))),
   h('div', { class: 'pad row' }, mine ? [h('a', { class: 'btn alt small grow', href: '/ayarlar/profil' }, 'Profili düzenle'),
-    years.length > 0 && h('a', { class: 'btn alt small grow', href: `/ozet/${years[0]}` }, `${years[0]} özeti`)]
+    h('button', { class: 'btn alt small grow', onclick: inviteSheet }, 'Arkadaşını davet et')]
     : Object.assign(followButton(u, (on) => { u.stats.followers += on ? 1 : -1; followers.textContent = num(u.stats.followers); }), {})),
-  h('div', { class: 'card' }, live.map, live.panel),
   await segments([
-    ['Damgalar', () => postList({ user: u.username }, gridItem, 'grid', () => emptyBox('Henüz damga yok', mine ? 'İlk fotoğrafını çek, profilin dolsun.' : 'Paylaşınca burada görünecek.', mine)), 'grid'],
-    ['Pasaport', passport, 'stamp'],
-    ...(mine ? [['Kaydedilenler', () => postList({ saved: 1 }, gridItem, 'grid', () => emptyBox('Kaydedilen yok', 'Gitmek istediğin yerleri kaydet, burada dursun.')), 'save']] : []),
+    ['Damgalar', () => postList({ user: u.username }, gridItem, 'grid', () => emptyBox('Henüz damga yok', mine ? 'İlk fotoğrafını çek, profilin dolsun.' : 'Paylaşınca burada görünecek.', mine))],
+    ['Harita', () => h('div', { class: 'card' }, live.map, live.panel)],
+    ['Pasaport', passport],
+    ...(mine ? [['Kayıtlı', () => postList({ saved: 1 }, gridItem, 'grid', () => emptyBox('Kaydedilen yok', 'Gitmek istediğin yerleri kaydet, burada dursun.'))]] : []),
   ]));
 }
 
@@ -862,7 +871,7 @@ async function settings() {
       setting('bell', 'Bildirimler', '/ayarlar/bildirimler', { on: 'Açık', off: 'Kapalı', denied: 'Kapalı' }[state])),
     settingGroup('Hesap', !demo && setting('mail', 'E-posta', '/ayarlar/eposta', u.email || 'Ekle'),
       setting('ban', 'Engellenenler', '/ayarlar/engellenenler', blocked.length ? num(blocked.length) : 'Yok')),
-    settingGroup('Yasal', setting('doc', 'Kullanım koşulları', '/kosullar'), setting('shield', 'KVKK aydınlatma metni', '/kvkk')),
+    settingGroup('Hakkında', setting('shield', 'Koşullar ve gizlilik', '/kosullar')),
     settingGroup(null, setting('out', 'Çıkış yap', act(async () => { await push.disable().catch(() => {}); await api('POST', '/logout'); me = null; go('/', true); }), null, true),
       setting('bin', 'Hesabı sil', () => sheet('Hesabın silinsin mi?', (close) => form({ class: 'stack' }, [
         h('p', { class: 'soft' }, 'Fotoğrafların, yorumların ve takipçilerin kalıcı olarak silinir. Bu işlem geri alınamaz.'),

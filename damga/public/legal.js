@@ -6,7 +6,7 @@ const address = OWNER.address || '[açık adres]';
 export const draft = !(OWNER.name && OWNER.address && OWNER.email);
 export const UPDATED = '27 Aralık 2026';
 
-/** [başlık, paragraf ya da madde listesi…] */
+/** tür: [başlık, bölümler ([başlık, paragraf ya da maddeler]), kısa özet] */
 export const LEGAL = {
   kvkk: ['KVKK aydınlatma metni', [
     ['Veri sorumlusu', `Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu’nun 10. maddesi gereğince ${who} (${address}) tarafından hazırlanmıştır.`],
@@ -33,6 +33,10 @@ export const LEGAL = {
     ['Ne kadar saklanır?', 'Verilerin hesabın açık olduğu sürece saklanır. Ayarlar’dan hesabını sildiğinde profilin, fotoğrafların, yorumların ve beğenilerin silinir. Oturumlar 60 gün, şifre yenileme bağlantıları 1 saat geçerlidir. Kanunun saklamamızı zorunlu kıldığı kayıtlar bu sürelerin dışındadır.'],
     ['Çerezler', 'Yalnızca oturumunu açık tutan zorunlu bir çerez kullanılır. Reklam ya da izleme çerezi yoktur. Tema seçimin gibi tercihler yalnızca kendi cihazında durur.'],
     ['Hakların', `Kanun’un 11. maddesine göre verilerinin işlenip işlenmediğini öğrenme, bilgi isteme, aktarıldığı kişileri bilme, düzeltilmesini ya da silinmesini isteme, bu işlemlerin aktarılan kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine çıkan sonuca itiraz etme ve zararının giderilmesini isteme hakların vardır. Başvurunu ${mail} adresine gönderebilirsin; en geç 30 gün içinde yanıtlanır. Yanıtı yetersiz bulursan Kişisel Verileri Koruma Kurulu’na şikâyette bulunabilirsin.`],
+  ], [
+    'Konumun yalnızca çektiğin yeri bulmak için kullanılır, koordinatların kaydedilmez.',
+    'Verilerin satılmaz, reklam için kullanılmaz.',
+    'Hesabını sildiğinde fotoğrafların ve yorumların da silinir.',
   ]],
   kosullar: ['Kullanım koşulları', [
     ['Taraflar', `Damga, ${who} tarafından işletilir. Hesap açarak bu koşulları kabul edersin.`],
@@ -44,5 +48,9 @@ export const LEGAL = {
     ['Sorumluluk', 'Uygulama ücretsiz ve olduğu gibi sunulur; kesintisiz çalışacağı garanti edilmez. Bu madde, tüketici olarak kanundan doğan haklarını sınırlamaz.'],
     ['Hesabı kapatmak', 'Hesabını istediğin zaman Ayarlar’dan silebilirsin.'],
     ['Değişiklik ve uyuşmazlık', `Koşullar değişirse uygulamada duyurulur. Türk hukuku uygulanır. Sorularını ${mail} adresine yazabilirsin.`],
+  ], [
+    'Fotoğrafların senindir, istediğin zaman silebilirsin.',
+    'Taciz, nefret ve başkasının özel hayatını paylaşmak yasaktır.',
+    'Uygulamayı kullanmak için en az 13 yaşında olmalısın.',
   ]],
 };
