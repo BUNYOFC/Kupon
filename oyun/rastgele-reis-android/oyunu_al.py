@@ -12,7 +12,7 @@ var e=Storage.prototype.setItem;Storage.prototype.setItem=function(a,v){e.call(t
 '''
 SON = '''<script>
 // 1: oyun içinde bir adım geri gidildi, 0: uygulama arka plana alınsın
-function geriTusu(){if($('load').className!=='ok')return 0;if(!$('dlg').hidden){if(!yol)$('dx').firstChild.click();return 1}if(on){dur();return 1}if(titleOn)return 0;if(eveDon())return 1;showTitle();return 1}
+function geriTusu(){if($('load').className!=='ok')return 0;if(rkMesgul)return 1;if(!$('dlg').hidden){if(!yol)$('dx').firstChild.click();return 1}if(on){dur();return 1}if(titleOn)return 0;if(eveDon())return 1;showTitle();return 1}
 function arkaPlan(g){hidden=!!g;aim=null;kol=null;drag=false;pid=null;if(g){dur();if($('load').className==='ok')save()}if(ac)g?ac.suspend():ac.resume()}
 </script>
 '''

@@ -28,18 +28,22 @@ import java.io.ByteArrayInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 
-/** Oyunu uygulamanın içindeki dosyadan açar; internete hiç çıkmaz. */
+/** Oyunu uygulamanın içindeki dosyadan açar; sayfanın kendisi internete hiç çıkmaz. */
 public class OyunActivity extends Activity {
     /** Android'in uygulama içi dosyalar için ayırdığı, gerçekte var olmayan adres. */
     private static final String KOK = "https://appassets.androidplatform.net/";
     private WebView web;
     private FrameLayout kutu;
     private SharedPreferences kayit;
+    private Magaza magaza;
+    private Bildirim bildirim;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         kayit = getSharedPreferences("kayit", MODE_PRIVATE);
+        magaza = new Magaza(this);
+        if (Bildirim.kurulu(this)) bildirim = new Bildirim(this, kayit);
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams p = getWindow().getAttributes();
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -82,6 +86,8 @@ public class OyunActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setSupportZoom(false);
         web.addJavascriptInterface(new Kopru(), "ReisKayit");
+        web.addJavascriptInterface(magaza, "ReisMagaza");
+        if (bildirim != null) web.addJavascriptInterface(bildirim, "ReisBildirim");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -129,6 +135,15 @@ public class OyunActivity extends Activity {
         startActivity(Intent.createChooser(i, getString(R.string.paylas)));
     }
 
+    FrameLayout kutu() { return kutu; }
+    void js(String s) { if (!isDestroyed()) web.evaluateJavascript(s, null); }
+
+    @Override
+    public void onRequestPermissionsResult(int k, String[] p, int[] s) {
+        super.onRequestPermissionsResult(k, p, s);
+        if (k == Bildirim.IZIN && bildirim != null) bildirim.izinSonucu();
+    }
+
     private void geri() {
         web.evaluateJavascript("window.geriTusu?geriTusu():0", r -> { if (!"1".equals(r)) moveTaskToBack(true); });
     }
@@ -159,7 +174,7 @@ public class OyunActivity extends Activity {
     @Override
     protected void onStart() { super.onStart(); web.onResume(); }
     @Override
-    protected void onResume() { super.onResume(); web.evaluateJavascript("window.arkaPlan&&arkaPlan(0)", null); }
+    protected void onResume() { super.onResume(); web.evaluateJavascript("window.arkaPlan&&arkaPlan(0)", null); magaza.donus(); }
     @Override
-    protected void onDestroy() { kutu.removeAllViews(); web.destroy(); super.onDestroy(); }
+    protected void onDestroy() { magaza.kapat(); kutu.removeAllViews(); web.destroy(); super.onDestroy(); }
 }

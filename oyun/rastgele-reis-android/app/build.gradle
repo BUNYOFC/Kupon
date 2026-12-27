@@ -12,10 +12,13 @@ android {
         applicationId 'com.rastgelereis.oyun'
         minSdk 24
         targetSdk 36
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
         resourceConfigurations += ['tr']
+        manifestPlaceholders = [reklamUygulama: reklamUygulama]
+        buildConfigField 'String', 'REKLAM_ODULLU', "\"${reklamOdullu}\""
     }
+    buildFeatures { buildConfig true }
     signingConfigs {
         if (imzaDosya.exists()) magaza {
             storeFile rootProject.file(imza['dosya']); storePassword imza['sifre']; keyAlias imza['ad']; keyPassword imza['sifre']
@@ -29,3 +32,12 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
 }
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-ads:25.6.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+    implementation 'com.android.billingclient:billing:9.2.1'
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
+}
+// Bildirimler: Firebase'den indirilen google-services.json app klasörüne konunca açılır.
+if (file('google-services.json').exists()) apply plugin: 'com.google.gms.google-services'
