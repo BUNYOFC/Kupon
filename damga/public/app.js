@@ -838,11 +838,11 @@ async function profile(name) {
     h('section', {}, h('h2', {}, `Rozetler (${u.badges.filter((b) => b.earned).length}/${u.badges.length})`), h('ul', { class: 'badges' }, u.badges.map((b) => h('li', { class: b.earned ? 'on' : null }, h('b', {}, b.name), b.hint,
       h('span', { class: 'bar', role: 'img', 'aria-label': b.earned ? 'Kazanıldı' : `${b.need} üzerinden ${b.have}` }, h('span', { style: `width:${(b.have / b.need) * 100}%` })))))),
     years.length > 0 && settingGroup('Yıl özeti', setting('stamp', `${years[0]} özeti`, `/ozet/${years[0]}`), setting('doc', `${years[0]} pasaportunu bastır`, `/pasaport/${years[0]}`)));
-  return h('div', {}, topbar(u.username, { back: !mine, end: mine ? h('a', { class: 'iconbtn', href: '/ayarlar', 'aria-label': 'Ayarlar' }, icon('gear'))
+  return h('div', {}, topbar(mine ? 'Profilim' : 'Profil', { back: !mine, end: mine ? h('a', { class: 'iconbtn', href: '/ayarlar', 'aria-label': 'Ayarlar' }, icon('gear'))
     : iconBtn('more', 'Seçenekler', () => menu('Seçenekler', [['Şikâyet et', () => report('user', u.username), true], ['Engelle', () => block(u.username), true]])) }),
-  h('div', { class: 'card id' }, h('div', { class: 'who' }, avatar(u, 'big'), h('div', { class: 'grow' }, h('h2', {}, u.name || u.username), u.name && h('p', {}, `@${u.username}`), u.bio && h('p', { class: 'bio' }, rich(u.bio)))),
-  h('div', { class: 'stats' }, h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'), h('span', {}, h('b', {}, num(u.stats.places)), 'mekan'),
+  h('div', { class: 'who' }, h('div', { class: 'row' }, avatar(u, 'big'), h('div', { class: 'stats grow' }, h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'),
     h('button', { onclick: people('followers', 'Takipçiler') }, followers, 'takipçi'), h('button', { onclick: people('following', 'Takip edilenler') }, h('b', {}, num(u.stats.following)), 'takip'))),
+  h('h2', {}, u.name || u.username), h('p', { class: 'soft' }, u.name && `@${u.username}`, u.stats.places > 0 && h('span', { class: 'been' }, icon('pin'), `${num(u.stats.places)} mekan, ${num(u.stats.cities)} il`)), u.bio && h('p', { class: 'bio' }, rich(u.bio))),
   h('div', { class: 'pad row' }, mine ? [h('a', { class: 'btn alt small grow', href: '/ayarlar/profil' }, 'Profili düzenle'),
     h('button', { class: 'btn alt small grow', onclick: inviteSheet }, 'Arkadaşını davet et')]
     : Object.assign(followButton(u, (on) => { u.stats.followers += on ? 1 : -1; followers.textContent = num(u.stats.followers); }), {})),
