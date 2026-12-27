@@ -14,6 +14,6 @@ Play Store için `imza.properties` gerekir (`dosya=`, `sifre=`, `ad=`). Bu dosya
 Yoksa paket deneme anahtarıyla imzalanır; o paket telefonda denenebilir ama mağazaya yüklenemez.
 
 ## Klasörler
-- `app/src/main/java`: uygulama kabuğu (tam ekran, geri tuşu, kalıcı kayıt)
+- `app/src/main/java`: uygulama kabuğu (tam ekran, geri tuşu, kalıcı kayıt, av kartı paylaşma)
 - `app/src/main/assets/index.html`: `oyunu_al.py` tarafından üretilir, elle düzenlenmez
 - `magaza/simge-512.png`: Play Store simgesi

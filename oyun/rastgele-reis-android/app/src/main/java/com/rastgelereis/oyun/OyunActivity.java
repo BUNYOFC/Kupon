@@ -2,10 +2,14 @@ package com.rastgelereis.oyun;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -21,6 +25,7 @@ import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 
 /** Oyunu uygulamanın içindeki dosyadan açar; internete hiç çıkmaz. */
@@ -105,6 +110,23 @@ public class OyunActivity extends Activity {
         public String oku() { return kayit.getString("oyun", ""); }
         @JavascriptInterface
         public void yaz(String v) { if (v != null && v.length() < 200000) kayit.edit().putString("oyun", v).apply(); }
+        /** Av kartını telefonun paylaşma ekranına verir (WhatsApp, Instagram...). r: base64 JPEG. */
+        @JavascriptInterface
+        public void paylas(String r) throws IOException {
+            if (r == null || r.length() > 8000000) return;
+            try (FileOutputStream o = new FileOutputStream(KartSaglayici.dosya(OyunActivity.this))) {
+                o.write(Base64.decode(r, Base64.DEFAULT));
+            }
+            runOnUiThread(OyunActivity.this::paylasAc);
+        }
+    }
+
+    private void paylasAc() {
+        Uri u = KartSaglayici.adres(this);
+        Intent i = new Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, u)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        i.setClipData(ClipData.newRawUri("", u));
+        startActivity(Intent.createChooser(i, getString(R.string.paylas)));
     }
 
     private void geri() {
