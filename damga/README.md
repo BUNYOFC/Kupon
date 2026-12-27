@@ -6,7 +6,7 @@ Telefon tarayıcısında açılır ve ana ekrana eklenebilir. Harici paket kulla
 
 ## Çalıştırma
 
-Node.js 22.13 veya üstü gerekir.
+Node.js 22.16 veya üstü gerekir.
 
     npm start      # http://localhost:3000
     npm test
@@ -20,7 +20,8 @@ veritabanı ve fotoğraflar `/data` içinde durduğu için bu klasör kalıcı d
 | `PORT` | 3000 | Dinlenen port |
 | `DATA_DIR` | `./data` | Veritabanı ve fotoğraflar |
 | `BACKUP_DIR` | kapalı | Günlük yedeğin yazılacağı klasör. **Başka bir diskte olmalı** |
-| `GEOCODER_URL` | OpenStreetMap Nominatim | Adres servisi. Boş bırakılırsa kapanır |
+| `GEOCODER_URL` | OpenStreetMap Nominatim | Nominatim biçiminde yanıt veren adres servisi. Anahtar gerekiyorsa adrese yazılır (`https://…/reverse?key=…`). Boş bırakılırsa kapanır |
+| `GEOCODER_GAP_MS` | 1100 | İki istek arasında beklenen süre. Ücretli serviste düşürülebilir |
 
 ## Mekan nasıl tanınır?
 
@@ -29,16 +30,17 @@ Tanıma fotoğrafın içeriğine değil **konuma** dayanır. Önce `landmarks.js
 seçer, kendi yazar ya da yalnızca bölgeyi gösterir. Yeni ünlü yer eklemek için
 `landmarks.js` dosyasına bir satır eklemek yeterlidir.
 
-Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, veritabanına yazılmaz.
+Koordinatlar yaklaşık 10 m'ye yuvarlanıp adres servisine gönderilir. Damgaya ya da hesaba yazılmaz; yalnızca
+servisin yanıtı, yuvarlanmış noktayla ve kime ait olduğu yazılmadan 90 gün saklanır (aynı yer yeniden sorulmasın diye).
 
 ## Harita, hikâyeler ve anılar
 
 - **Harita:** `public/provinces.js` 81 ilin çizimini içerir (kaynak ve MIT lisansı: `LICENSE-harita.txt`).
-  Damganın ili boyanır; yurt dışındaki damgalar sayıya girmez.
-- **Hikâyeler:** `stories.js` içinde, yalnızca `landmarks.js` listesindeki yerler için. Yeni ünlü yer
-  eklerken hikâyesini de ekle; testler eksik olanı yakalar.
-- **Bilinen yerler:** `landmarks.js` elle yazılmış, hikâyeli yerlerdir. `known.js` Türkçe Vikipedi'de maddesi olan 5.000'den fazla yeri içerir (Wikidata, CC0). İkisinde de yoksa OpenStreetMap'teki mekan, o da yoksa mahalle adı kullanılır.
-- **Hikâyeler:** `stories.js` elle yazılmıştır. `wiki-stories.js` Türkçe Vikipedi'den kısaltılmış metinlerdir (CC BY-SA 4.0); ekranda kaynak bağlantısı kaldırılmamalıdır.
+  Damganın ili boyanır; yurt dışındaki damgalar il sayısına girmez, "Gezilen ülkeler"de görünür.
+- **Büyük harita:** `/harita`, `public/map.js`. Ülke ve il çizimleri uygulamanın içindedir (`countries.js`: Natural Earth, kamu malı), dış harita servisi
+  kullanılmaz. Çizimler kaba olduğu için sokak düzeyinde yalnızca yerler ve ölçek görünür. "Yakınımda" hesabı telefonda yapılır, konum sunucuya gitmez.
+- **Bilinen yerler:** `landmarks.js` elle yazılmış, hikâyeli yerlerdir. `known.js` Türkçe Vikipedi'de maddesi olan 5.000'den fazla yeri içerir (Wikidata, CC0), `world.js` yurt dışından 2.700'den fazla yeri. Hiçbirinde yoksa OpenStreetMap'teki mekan, o da yoksa mahalle adı kullanılır.
+- **Hikâyeler:** `stories.js` elle yazılmıştır. Yeni ünlü yer eklerken hikâyesini de ekle; testler eksik olanı yakalar. `wiki-stories.js` ve `world-stories.js` Türkçe Vikipedi'den kısaltılmış metinlerdir (CC BY-SA 4.0); ekranda kaynak bağlantısı kaldırılmamalıdır.
 - **Damga çizimi:** `public/marks.js`. Yerin adından türü (cami, kale, göl, köprü…) bulunur; her türün simgesi, şekli ve rengi vardır.
 - **Görünüm:** Açık/koyu ve beş mürekkep rengi Ayarlar'dan seçilir, cihazda saklanır. Renkler `style.css` başındadır.
 - **Bu hafta:** Akışın üstündeki şerit, son 7 günün damgalarını kişi kişi tam ekran gösterir.
@@ -58,13 +60,18 @@ Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, verit
 - **Karşılama:** Yeni hesap `/hosgeldin` adımlarından geçer: fotoğraf, takip, bildirim izni, ilk damga. Hepsi geçilebilir.
 - **Yanıtlar** tek düzeydir; bir yanıta verilen yanıt aynı zincire eklenir.
 - **Birlikte gidilenler:** Yalnızca takipleşilen kişiler eklenir (en fazla 10); etiketlenen kendini çıkarabilir.
-- **Düzenleme:** Yalnızca açıklama ve kişiler değişir. Fotoğraf, mekan ve tarih değişmez.
+- **Düzenleme:** Yalnızca açıklama, kişiler ve saatin gizlenmesi değişir. Fotoğraf, mekan ve tarih değişmez.
+- **Gizli hesap:** Damgaları yalnızca onaylanan takipçiler (ve o damgaya eklenen kişiler) görür. Görünürlük kuralı `server.js` içindeki `seen`'dir; damga okuyan her sorgu onu kullanmalıdır.
+- **Geciktirme ve saat gizleme:** Damga 1 saat, 3 saat ya da 1 gün sonra yayınlanabilir. "Oradan ayrılınca" yayınlamak mümkün değildir: web uygulaması kapalıyken konumu izleyemez.
+- **İnternetsiz:** `sw.js` uygulama dosyalarını saklar, `outbox.js` damgaları telefonda bekletir; bağlantı gelince **uygulama açıkken** gönderilir. `public/` içine yeni dosya eklersen `sw.js` içindeki `SHELL` listesine de ekle; testler eksiği yakalar.
+- **Rozetler:** `public/badges.js`. **Mekan yorumları** yalnızca oraya damga basanlardan alınır, kişi başına bir tanedir.
+- **Sınırlar:** Aynı yere günde 5, toplam günde 60 damga; damga başına 4 fotoğraf.
 
 ## Yayına almadan önce
 
 - Nominatim'in ortak sunucusu saniyede 1 istekle sınırlıdır ve kaynak gösterimi
   (© OpenStreetMap katkıcıları) ister. Kullanıcı artınca ücretli ya da kendi sunucuna geç.
-- **Yedek:** `BACKUP_DIR` ver. Her gün veritabanının kopyası alınır (son 7 gün), fotoğraflar kopyalanır (silinenler 30 gün daha durur).
+- **Yedek:** `BACKUP_DIR` ver. Her gün veritabanının kopyası alınır (son 7 gün), fotoğraflar kopyalanır; bu sırada uygulama çalışmaya devam eder (silinenler 30 gün daha durur).
   Yedek aynı diskteyse disk bozulunca o da gider; ayrı disk ya da bağlanmış uzak depolama kullan. Geri yüklemek için
   uygulamayı durdur, `veritabani/damga-<tarih>.db` dosyasını `DATA_DIR/damga.db` olarak (varsa eski `-wal` ve `-shm` dosyalarını silerek),
   `fotograflar/` içeriğini `DATA_DIR/photos/` içine, `push-key.json` dosyasını `DATA_DIR` içine kopyala.
@@ -72,7 +79,7 @@ Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, verit
   doğrulamayan paylaşım ve yorum yapamaz. Uygulama tek bir vekil sunucunun arkasında olmalı ve vekil `X-Forwarded-For`
   başlığına ziyaretçinin adresini eklemelidir; önüne ikinci bir katman (ör. Cloudflare) koyarsan `server.js` içindeki `ipOf`'u uyarla.
 - `PUBLIC_URL` WhatsApp gibi uygulamalardaki bağlantı önizlemesi için de kullanılır.
-- Şikâyetler kendiliğinden işlenmez, birinin düzenli bakması gerekir (aşağıya bak).
+- Şikâyetler kendiliğinden sonuçlanmaz, birinin düzenli bakması gerekir (aşağıya bak).
 - **Yasal metinler taslaktır.** `public/legal.js` başındaki `OWNER` alanını (ad, adres, e-posta) doldur ve metinleri
   bir hukukçuya okut. Doldurulana kadar sayfalarda "Taslak" uyarısı görünür.
 - **E-posta:** E-posta doğrulama ve şifre yenileme için [Resend](https://resend.com) hesabı aç, alan adını doğrula ve sunucuya üç ayar ver:
@@ -90,8 +97,13 @@ Kendini yönetici yap, sonra telefondan Ayarlar > Şikâyetler'i kullan:
 Komut satırından:
 
     node moderate.js            # bekleyenleri listeler
-    node moderate.js sil 3      # 3 numaralı şikâyetteki içeriği kalıcı olarak siler
+    node moderate.js uyar 3     # içerik kalır, sahibine uyarı gider
+    node moderate.js sil 3      # 3 numaralı şikâyetteki içeriği (hesap şikâyetinde hesabı) kalıcı olarak siler
+    node moderate.js aski 3     # içeriği siler, sahibini 7 gün askıya alır
     node moderate.js kapat 3    # içeriğe dokunmadan kapatır
+
+Yeni şikâyet gelince yöneticiye bildirim gider. Üç ayrı kişinin şikâyet ettiği içerik, karar verilene kadar kendiliğinden gizlenir.
+Sonuç hem içeriğin sahibine hem şikâyet edene bildirilir. Silinen hesabın e-postasıyla bir yıl yeniden hesap açılamaz.
 
 ## Deneme sürümü
 

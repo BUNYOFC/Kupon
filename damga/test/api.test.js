@@ -29,7 +29,7 @@ async function start(t, options = {}) {
     server.close(() => { fs.rmSync(dataDir, { recursive: true }); r(); });
   }));
   const origin = `http://localhost:${server.address().port}`;
-  start.dataDir = dataDir; start.origin = origin;
+  start.dataDir = dataDir; start.origin = origin; start.server = server;
   return (cookie = '') => {
     const call = async (method, url, body) => {
       const res = await fetch(origin + url, { method, headers: { cookie, 'content-type': 'application/json' },
@@ -121,7 +121,7 @@ test('sahte mekan, saat ve fotoğraf kabul edilmez', async (t) => {
   assert.equal((await c('POST', '/api/posts', { ...base, photo: 'data:image/jpeg;base64,AAAA' })).status, 400);
   const old = (await c('POST', '/api/posts', { ...base, takenAt: 1000 })).body;
   assert.ok(old.takenAt > Date.now() - 5000);
-  assert.equal((await c('POST', '/api/posts', { ...base, photo: 'x'.repeat(7e6) }).catch(() => ({ status: 413 }))).status, 413);
+  assert.equal((await c('POST', '/api/posts', { ...base, photo: 'x'.repeat(13e6) }).catch(() => ({ status: 413 }))).status, 413);
 });
 
 test('ilçe düzeyinde ve elle yazılan mekan', async (t) => {
@@ -134,7 +134,7 @@ test('ilçe düzeyinde ve elle yazılan mekan', async (t) => {
 
 test('akış sayfalanır', async (t) => {
   const c = await signup(await start(t), 'ayse');
-  for (let i = 0; i < 14; i++) await c('POST', '/api/posts', base);
+  for (let i = 0; i < 14; i++) await c('POST', '/api/posts', { ...base, placeKey: 'custom', placeName: `Yer ${i % 3}` });
   const first = (await c('GET', '/api/posts')).body;
   assert.equal(first.posts.length, 12);
   assert.equal(first.more, true);
@@ -287,7 +287,7 @@ test('davetle gelen ile davet eden takipleşir', async (t) => {
   const p = (await can('GET', '/api/users/ayse')).body;
   assert.deepEqual([p.following, p.followsMe], [true, true]);
   assert.equal((await ayse('GET', '/api/notifications')).body[0].kind, 'invite');
-  assert.equal((await client()('POST', '/api/register', { username: 'eve', email: 'x@ornek.test', terms: true, password: 'gizli-sifre', invitedBy: 'yok' })).status, 200);
+  assert.equal((await client()('POST', '/api/register', { username: 'eve', email: 'eve@ornek.test', terms: true, password: 'gizli-sifre', invitedBy: 'yok' })).status, 200);
 });
 
 test('ilk basan ve rota tamamlama', async (t) => {
@@ -623,11 +623,235 @@ test('yedek veritabanını ve fotoğrafları kopyalar, silineni 30 gün saklar',
   const { dataDir } = start; const backupDir = path.join(dataDir, 'yedek'); const now = Date.now(); const photo = post.photo.split('/').pop();
   const db = new DatabaseSync(path.join(dataDir, 'damga.db')); t.after(() => db.close());
   const run = (days) => backup({ db, dataDir, backupDir, now: now + days * 864e5 });
-  const copy = new DatabaseSync(run(0)); assert.equal(copy.prepare('SELECT COUNT(*) AS n FROM posts').get().n, 1); copy.close();
+  const copy = new DatabaseSync(await run(0)); assert.equal(copy.prepare('SELECT COUNT(*) AS n FROM posts').get().n, 1); copy.close();
   assert.ok(fs.existsSync(path.join(backupDir, 'fotograflar', photo)));
   await ayse('DELETE', `/api/posts/${post.id}`);
-  run(1); assert.ok(fs.existsSync(path.join(backupDir, 'silinenler', photo)));
-  run(32); assert.ok(!fs.existsSync(path.join(backupDir, 'silinenler', photo)));
-  for (let i = 33; i < 42; i++) run(i);
+  await run(1); assert.ok(fs.existsSync(path.join(backupDir, 'silinenler', photo)));
+  await run(32); assert.ok(!fs.existsSync(path.join(backupDir, 'silinenler', photo)));
+  for (let i = 33; i < 42; i++) await run(i);
   assert.equal(fs.readdirSync(path.join(backupDir, 'veritabani')).length, 7);
+});
+
+const open = () => new DatabaseSync(path.join(start.dataDir, 'damga.db'));
+const sql = (text) => { const db = open(); try { db.exec(text); } finally { db.close(); } };
+const older = () => sql('UPDATE users SET created_at = created_at - 172800000'); // hesaplar iki günlük olsun
+const notes = async (c) => (await c('GET', '/api/notifications')).body;
+
+test('gizli hesap: istek, kabul, ret, takipçiyi çıkarma ve yeniden açma', async (t) => {
+  const client = await start(t); const [ayse, can, eve] = [await signup(client, 'ayse'), await signup(client, 'can'), await signup(client, 'eve')];
+  const { body: post } = await ayse('POST', '/api/posts', base);
+  assert.equal((await ayse('PATCH', '/api/me', { private: true })).body.private, true);
+  const sees = async (c) => [(await c('GET', `/api/posts/${post.id}`)).status, (await c('GET', '/api/posts')).body.posts.length, (await c('GET', '/api/week')).body.length,
+    (await c('GET', '/api/places')).body.length, (await c('GET', `/api/posts/${post.id}/comments`)).status, (await c('GET', '/api/users/ayse/followers')).status, (await c('GET', '/api/users/ayse/places')).status, (await c('GET', `/api/posts?user=ayse`)).body.posts.length];
+  assert.deepEqual(await sees(can), [404, 0, 0, 0, 404, 403, 403, 0]);
+  const locked = (await can('GET', '/api/users/ayse')).body;
+  assert.deepEqual([locked.locked, locked.places, locked.badges, locked.provinces, locked.stats.posts], [true, [], [], [], 1]);
+  assert.equal((await can('PUT', `/api/posts/${post.id}/like`)).status, 404);
+  assert.deepEqual((await can('PUT', '/api/users/ayse/follow')).body, { requested: true });
+  assert.equal((await can('GET', '/api/users/ayse')).body.requested, true);
+  await eve('PUT', '/api/users/ayse/follow');
+  assert.deepEqual((await ayse('GET', '/api/requests')).body.map((u) => u.username).sort(), ['can', 'eve']);
+  assert.equal((await ayse('GET', '/api/notifications/count')).body.count, 2);
+  await ayse('PUT', '/api/requests/can'); await ayse('DELETE', '/api/requests/eve');
+  assert.deepEqual([(await ayse('GET', '/api/requests')).body, await notes(eve), (await notes(can))[0].kind], [[], [], 'accept']);
+  assert.deepEqual(await sees(can), [200, 1, 1, 1, 200, 200, 200, 1]);
+  assert.deepEqual((await sees(eve))[0], 404);
+  await ayse('DELETE', '/api/users/can/follower');
+  assert.equal((await sees(can))[0], 404);
+  // Etiketlenen kişi takipçi olmasa da damgayı görür.
+  await ayse('PUT', '/api/users/eve/follow'); await ayse('PATCH', `/api/posts/${post.id}`, { people: ['eve'] });
+  assert.equal((await sees(eve))[0], 200);
+  await can('PUT', '/api/users/ayse/follow');
+  await ayse('PATCH', '/api/me', { private: false });
+  assert.deepEqual([(await can('GET', '/api/users/ayse')).body.following, (await ayse('GET', '/api/requests')).body.length], [true, 0]);
+});
+
+test('sonra paylaş: o zamana kadar yalnızca sahibi görür, etiketlenene o zaman haber gider', async (t) => {
+  const client = await start(t); const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  await can('PUT', '/api/users/ayse/follow');
+  const { body: post } = await ayse('POST', '/api/posts', { ...base, delay: 180, note: 'selam @can', people: ['can'] });
+  assert.ok(post.waitsUntil > Date.now() + 170 * 6e4);
+  assert.equal((await can('GET', `/api/posts/${post.id}`)).status, 404);
+  assert.deepEqual([(await can('GET', '/api/posts')).body.posts, (await can('GET', '/api/week')).body, (await can('GET', '/api/places')).body, await notes(can)], [[], [], [], []]);
+  const u = (await can('GET', '/api/users/ayse')).body;
+  assert.deepEqual([u.stats.posts, u.places, u.provinces, u.badges[0].earned], [0, [], [], false]);
+  assert.equal((await ayse('GET', '/api/users/ayse')).body.stats.posts, 1);
+  assert.equal((await ayse('POST', `/api/posts/${post.id}/share`)).status, 409);
+  await ayse('POST', '/api/posts', { ...base, placeKey: 'area' });
+  start.server.release(Date.now() + 179 * 6e4);
+  assert.equal((await can('GET', '/api/posts')).body.posts.length, 1);
+  start.server.release(Date.now() + 181 * 6e4);
+  assert.deepEqual((await can('GET', '/api/posts')).body.posts.map((p) => [p.id, p.waitsUntil]).at(0), [post.id, null]); // yayınlanınca en üste gelir
+  assert.deepEqual((await notes(can)).map((n) => n.kind), ['with']);
+  const { body: next } = await ayse('POST', '/api/posts', { ...base, delay: 60 });
+  assert.equal((await ayse('PATCH', `/api/posts/${next.id}`, { now: true })).body.waitsUntil, null);
+  assert.equal((await can('GET', `/api/posts/${next.id}`)).status, 200);
+  assert.equal((await ayse('POST', '/api/posts', { ...base, delay: 7 })).status, 400);
+});
+
+test('saati gizle: hiçbir yanıtta gerçek saat yok', async (t) => {
+  const client = await start(t); const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const takenAt = Date.now() - 3600e3 * 26 + 4321;
+  const { body: post } = await ayse('POST', '/api/posts', { ...base, takenAt, hideTime: true });
+  assert.equal(post.hideTime, true);
+  assert.match(new Intl.DateTimeFormat('tr', { timeZone: base.tz, timeStyle: 'short' }).format(post.takenAt), /^12:00$/);
+  const { url } = (await ayse('POST', `/api/posts/${post.id}/share`)).body;
+  for (const u of [`/api/posts/${post.id}`, '/api/posts', '/api/week', '/api/users/ayse', '/api/users/ayse/places', `/api/places/${post.place.id}`, `/api/share/${url.slice(3)}`]) {
+    assert.ok(!JSON.stringify((await can('GET', u)).body).includes(String(takenAt)), u);
+  }
+});
+
+test('bağlantısız çekilen damga sonradan gider, iki kez gönderilse de bir kez basılır', async (t) => {
+  const c = await signup(await start(t), 'ayse'); const takenAt = Date.now() - 2 * 864e5;
+  const late = { ...base, takenAt, placeKey: 'auto', client: 'telefon-123456' };
+  const { body: a } = await c('POST', '/api/posts', late); const { body: b } = await c('POST', '/api/posts', late);
+  assert.deepEqual([a.takenAt, a.place.name, a.id === b.id, (await c('GET', '/api/posts')).body.posts.length], [takenAt, 'Kız Kulesi', true, 1]);
+  assert.equal(fs.readdirSync(path.join(start.dataDir, 'photos')).length, 1);
+});
+
+test('çoklu fotoğraf: en fazla dört, paylaşılır, silinince hepsi gider', async (t) => {
+  const client = await start(t); const c = await signup(client, 'ayse'); const files = () => fs.readdirSync(path.join(start.dataDir, 'photos')).length;
+  const { body: post } = await c('POST', '/api/posts', { ...base, more: [{ photo: PHOTO, thumb: small }, { photo: PHOTO }] });
+  assert.deepEqual([post.photos.length, post.photos[0] === post.photo, files()], [3, true, 4]);
+  const { url } = (await c('POST', `/api/posts/${post.id}/share`)).body;
+  const { photos } = (await client()('GET', `/api/share/${url.slice(3)}`)).body;
+  assert.deepEqual(await Promise.all([...photos, `${url}.7.jpg`].map(async (p) => (await raw(p)).status)), [200, 200, 200, 404]);
+  assert.equal((await c('POST', '/api/posts', { ...base, more: [1, 2, 3, 4] })).status, 400);
+  assert.equal((await c('POST', '/api/posts', { ...base, more: [{ photo: PHOTO }, { photo: 'x' }] })).status, 400);
+  assert.equal(files(), 4); // yarım kalan paylaşımın dosyaları silinir
+  await c('DELETE', `/api/posts/${post.id}`); assert.equal(files(), 0);
+});
+
+test('bir e-postaya bir hesap; e-postayla ve eski adla giriş', async (t) => {
+  const mails = []; const client = await start(t, { publicUrl: 'https://damga.test', mailer: async (m) => { mails.push(m); } });
+  const ayse = await signup(client, 'ayse'); const again = { username: 'baska', password: 'gizli-sifre', email: 'AYSE@ornek.test', terms: true };
+  assert.equal((await client()('POST', '/api/register', again)).status, 409);
+  const can = await signup(client, 'can');
+  assert.equal((await can('PATCH', '/api/me', { email: 'ayse@ornek.test', password: 'gizli-sifre' })).status, 409);
+  assert.equal((await client()('POST', '/api/login', { username: 'Ayse@ornek.test', password: 'gizli-sifre' })).body.username, 'ayse');
+  assert.equal((await client()('POST', '/api/login', { username: 'ayse@ornek.test', password: 'yanlis-sifre' })).status, 401);
+  await ayse('POST', '/api/me/username', { username: 'ayse.yeni' });
+  assert.equal((await client()('POST', '/api/login', { username: 'ayse', password: 'gizli-sifre' })).status, 200);
+  assert.equal((await can('GET', '/api/users/ayse')).body.username, 'ayse.yeni'); // eski bağlantı yeni ada gider
+  await can('POST', `/api/posts/${(await can('POST', '/api/posts', { ...base, note: 'selam @ayse' })).body.id}/comments`, { body: 'x' });
+  assert.equal((await notes(ayse))[0].kind, 'mention');
+  // Doğrulanmamış hesap adresi sonsuza dek tutamaz.
+  sql("UPDATE users SET email_at = 1 WHERE username = 'ayse.yeni'");
+  assert.equal((await client()('POST', '/api/register', again)).status, 200);
+  assert.equal((await ayse('GET', '/api/me')).body.email, null);
+  assert.equal((await ayse('POST', '/api/posts', base)).status, 403);
+});
+
+test('kullanılan oturum uzar', async (t) => {
+  const c = await signup(await start(t), 'ayse');
+  const left = () => { const db = open(); try { return Math.round((db.prepare('SELECT expires_at AS t FROM sessions').get().t - Date.now()) / 864e5); } finally { db.close(); } };
+  sql('UPDATE sessions SET expires_at = expires_at - 50 * 86400000'); assert.equal(left(), 10);
+  assert.match((await raw('/api/me', { cookie: c.cookie() })).headers.get('set-cookie'), /Max-Age=5184000/);
+  assert.equal(left(), 60);
+  assert.equal((await raw('/api/me', { cookie: c.cookie() })).headers.get('set-cookie'), null);
+});
+
+test('şikâyet: yöneticiye haber, üç kişide gizlenme, temize çıkarma, sonuç bildirimi', async (t) => {
+  const client = await start(t); const names = ['ayse', 'sef', 'bir', 'iki', 'ucu', 'dort']; const p = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await signup(client, n)])));
+  sql("UPDATE users SET admin = 1 WHERE username = 'sef'");
+  const { body: post } = await p.ayse('POST', '/api/posts', base); const say = (n) => p[n]('POST', '/api/reports', { kind: 'post', id: post.id, reason: 'spam' });
+  for (const n of ['bir', 'iki', 'ucu']) await say(n);
+  assert.equal((await p.dort('GET', `/api/posts/${post.id}`)).status, 200); // yeni hesaplarla gizletilemez
+  assert.deepEqual((await notes(p.sef)).map((n) => n.title), ['Yeni şikâyet']);
+  older(); await say('dort');
+  assert.deepEqual([(await p.dort('GET', `/api/posts/${post.id}`)).status, (await p.ayse('GET', `/api/posts/${post.id}`)).body.held, (await p.sef('GET', `/api/posts/${post.id}`)).status], [404, true, 200]);
+  assert.equal((await notes(p.ayse))[0].title, 'Damgan incelemeye alındı');
+  const [r] = (await p.sef('GET', '/api/reports')).body; assert.deepEqual([r.count, r.hidden, r.thumb], [4, true, post.thumb]);
+  await p.sef('POST', `/api/reports/${r.id}`, { action: 'kapat' });
+  assert.equal((await p.dort('GET', `/api/posts/${post.id}`)).status, 200);
+  assert.equal((await notes(p.bir))[0].title, 'Şikâyetin sonuçlandı');
+  for (const n of ['bir', 'iki', 'ucu', 'dort']) await say(n);
+  assert.equal((await p.dort('GET', `/api/posts/${post.id}`)).status, 200); // incelenmiş içerik yeniden kendiliğinden gizlenmez
+});
+
+test('uyarı, askıya alma ve silinen kişinin e-postası', async (t) => {
+  const client = await start(t); const [ayse, sef, can] = [await signup(client, 'ayse'), await signup(client, 'sef'), await signup(client, 'can')];
+  sql("UPDATE users SET admin = 1 WHERE username = 'sef'");
+  const act = async (kind, id, action) => { await can('POST', '/api/reports', { kind, id, reason: 'taciz' }); const [r] = (await sef('GET', '/api/reports')).body; return (await sef('POST', `/api/reports/${r.id}`, { action })).status; };
+  assert.equal(await act('user', 'ayse', 'uyar'), 200);
+  assert.equal((await notes(ayse))[0].title, 'Uyarı aldın');
+  const { body: post } = await ayse('POST', '/api/posts', base);
+  assert.equal(await act('post', post.id, 'aski'), 200);
+  assert.equal((await ayse('GET', `/api/posts/${post.id}`)).status, 404);
+  assert.match((await ayse('POST', '/api/posts', base)).body.error, /askıda/);
+  assert.ok((await ayse('GET', '/api/me')).body.suspendedUntil > Date.now() + 6 * 864e5);
+  assert.equal((await ayse('POST', '/api/notifications/seen')).status, 200);
+  assert.equal((await ayse('PUT', '/api/users/can/block')).status, 200);
+  assert.equal((await ayse('PUT', '/api/users/sef/follow')).status, 403);
+  await ayse('DELETE', '/api/users/can/block');
+  assert.equal(await act('user', 'ayse', 'sil'), 200);
+  assert.equal((await client()('POST', '/api/register', { username: 'ayse2', password: 'gizli-sifre', email: 'ayse+2@ornek.test', terms: true })).status, 403);
+  assert.equal(await act('user', 'sef', 'aski'), 403);
+});
+
+test('sessize alma, beğenenler ve bildirim tercihleri', async (t) => {
+  const sent = []; const client = await start(t, { pusher: { publicKey: 'x', send: async (d, m) => { sent.push(m.title); return true; } } });
+  const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  await ayse('PUT', '/api/push', { endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64)]).toString('base64url'), auth: Buffer.alloc(16).toString('base64url') } });
+  const { body: mine } = await ayse('POST', '/api/posts', base); const { body: his } = await can('POST', '/api/posts', base);
+  assert.deepEqual((await ayse('PATCH', '/api/me', { quiet: ['begeni', 'uydurma'] })).body.quiet, ['begeni']);
+  await can('PUT', `/api/posts/${mine.id}/like`); await can('POST', `/api/posts/${mine.id}/comments`, { body: 'Güzel' });
+  assert.deepEqual(sent, ['can yorum yaptı']);
+  assert.deepEqual((await ayse('GET', `/api/posts/${mine.id}/likes`)).body.map((u) => [u.username, u.following]), [['can', false]]);
+  await ayse('PUT', '/api/users/can/mute');
+  assert.deepEqual([(await ayse('GET', '/api/posts')).body.posts.map((p) => p.id), (await ayse('GET', '/api/week')).body.length, (await ayse('GET', '/api/posts?user=can')).body.posts.map((p) => p.id)], [[mine.id], 1, [his.id]]);
+  assert.deepEqual([(await ayse('GET', '/api/users/can')).body.muted, (await ayse('GET', '/api/me/muted')).body.length], [true, 1]);
+  await ayse('DELETE', '/api/users/can/mute'); assert.equal((await ayse('GET', '/api/posts')).body.posts.length, 2);
+});
+
+test('mekan yorumları yalnızca gidenlerden; puan ortalaması ve en iyi zaman', async (t) => {
+  const client = await start(t); const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const { id } = (await ayse('POST', '/api/posts', base)).body.place; const tip = { stars: 5, best: 'gunbatimi', body: 'Erken git' };
+  assert.equal((await can('PUT', `/api/places/${id}/tip`, tip)).status, 403);
+  await can('POST', '/api/posts', base);
+  assert.equal((await ayse('PUT', `/api/places/${id}/tip`, { ...tip, stars: 6 })).status, 400);
+  await ayse('PUT', `/api/places/${id}/tip`, tip); await can('PUT', `/api/places/${id}/tip`, { stars: 1, body: '' }); await can('PUT', `/api/places/${id}/tip`, { stars: 2, body: 'Kalabalık' });
+  assert.deepEqual((await ayse('GET', `/api/places/${id}`)).body.rating, { stars: 3.5, count: 2, best: 'gunbatimi' });
+  const list = (await ayse('GET', `/api/places/${id}/tips`)).body; assert.deepEqual(list.map((x) => [x.user.username, x.mine]), [['can', false], ['ayse', true]]);
+  assert.equal((await can('POST', '/api/reports', { kind: 'tip', id: list[1].id, reason: 'spam' })).status, 200);
+  await ayse('DELETE', `/api/places/${id}/tip`); assert.equal((await ayse('GET', `/api/places/${id}/tips`)).body.length, 1);
+});
+
+test('yurt dışı: tanınır, il sayılmaz, ülke sayılır; harita verisi', async (t) => {
+  const c = await signup(await start(t), 'ayse');
+  const { body: p } = await c('POST', '/api/posts', { ...base, lat: 48.8584, lng: 2.2945, placeKey: 'auto' });
+  assert.deepEqual([p.place.name, p.place.country, p.place.city, p.earned.map((b) => b.id).filter((b) => !['gece', 'gun'].includes(b))], ['Eyfel Kulesi', 'FR', 'Paris', ['ilk', 'pasaport']]);
+  const u = (await c('GET', '/api/users/ayse')).body;
+  assert.deepEqual([u.provinces, u.countries, u.stats.cities, u.stats.countries], [[], ['FR'], 0, 1]);
+  assert.equal((await c('GET', `/api/places?q=${encodeURIComponent('fransa louvre')}`)).body[0].name, 'Louvre Müzesi');
+  const atlas = (await c('GET', '/api/atlas')).body; assert.ok(atlas.length > 4500 && atlas.every((x) => x.length === 8 && x[5] && x[6]));
+  assert.deepEqual((await c('GET', '/api/map')).body.been, [atlas.find((x) => x[1] === 'Eyfel Kulesi')[0]]);
+});
+
+test('aynı yere üst üste damga sınırlı; pasaport ve yorumlar sayfalanır', async (t) => {
+  const c = await signup(await start(t), 'ayse');
+  for (let i = 0; i < 5; i++) assert.equal((await c('POST', '/api/posts', base)).status, 200);
+  assert.equal((await c('POST', '/api/posts', base)).status, 429);
+  const db = open(); const { id } = db.prepare('SELECT MIN(id) AS id FROM posts').get();
+  for (let i = 0; i < 70; i++) { const r = db.prepare("INSERT INTO places (key, name, city, kind) VALUES (?, ?, 'Van', 'custom')").run(`custom:${i}`, `Yer ${i}`); db.prepare("INSERT INTO posts (user_id, place_id, photo, note, taken_at, tz, hour) VALUES (1, ?, 'x.jpg', '', ?, 'UTC', 5)").run(r.lastInsertRowid, i + 1); }
+  for (let i = 0; i < 205; i++) db.prepare("INSERT INTO comments (post_id, user_id, body, created_at) VALUES (?, 1, 'x', 1)").run(id);
+  db.close();
+  const u = (await c('GET', '/api/users/ayse')).body; const rest = (await c('GET', '/api/users/ayse/places?from=60')).body;
+  assert.deepEqual([u.places.length, u.more, rest.places.length, rest.more], [60, true, 11, false]);
+  assert.equal((await c('GET', '/api/users/ayse/places?city=Van&from=60')).body.places.length, 10);
+  const first = (await c('GET', `/api/posts/${id}/comments`)).body;
+  assert.deepEqual([first.length, (await c('GET', `/api/posts/${id}/comments?after=${first.at(-1).id}`)).body.length], [200, 5]);
+});
+
+test('internetsiz açılış için saklanan dosyalar eksiksiz', () => {
+  const dir = path.join(import.meta.dirname, '../public'); const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  const shell = read('sw.js').match(/SHELL = \[([^\]]+)\]/)[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
+  const needed = new Set(); const queue = [...read('index.html').matchAll(/(?:src|href)="(\/[^"]+\.\w+)"/g)].map((m) => m[1]);
+  while (queue.length) {
+    const f = queue.pop(); if (needed.has(f)) continue; needed.add(f);
+    if (/\.js$/.test(f)) queue.push(...[...read(f).matchAll(/from '\.(\/[\w-]+\.js)'/g)].map((m) => m[1]));
+    if (/\.css$/.test(f)) queue.push(...[...read(f).matchAll(/url\(["']?\/?([\w-]+\.\w+)["']?\)/g)].map((m) => `/${m[1]}`));
+  }
+  assert.deepEqual([...needed].filter((f) => !shell.includes(f)), []);
+  for (const f of shell.filter((x) => x !== '/')) assert.ok(fs.existsSync(path.join(dir, f)), f);
 });

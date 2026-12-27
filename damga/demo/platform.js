@@ -2,83 +2,95 @@
 // server.js ile aynı adresleri ve aynı yanıt biçimlerini sunar.
 import { landmarks } from './landmarks.js';
 import { known } from './known.js';
+import { world } from './world.js';
+import { badgesOf } from './badges.js';
+import { markOf } from './marks.js';
 import { routes, progress, completed } from './routes.js';
 import { recap, recapYears } from './recap.js';
 import { tale, addStories } from './stories.js';
 import { seed } from './seed.js';
-import { fold, placeFilter, byName } from './atlas.js';
+import { fold, placeFilter, byName, distance, land } from './atlas.js';
 
 export const demo = true;
-const KEY = 'damga-deneme-8';
+const KEY = 'damga-deneme-9';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* yer doldu: bellekte sürer */ } };
 
-const rad = (d) => (d * Math.PI) / 180;
-function distance(a, b) {
-  const s = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.sqrt(s));
-}
-const all = [...landmarks, ...known];
+const all = [...landmarks, ...known, ...world];
+const byId = new Map(all.map((l) => [l.key, l]));
 const UNKNOWN = { key: 'mahalle:ornek', name: 'Caferağa Mahallesi', mark: 'pin', district: 'Kadıköy', city: 'İstanbul', lat: 0, lng: 0, distance: null, hood: true };
 const near = (point) => (point.lat < 1 ? [UNKNOWN] : all).map((l) => ({ ...l, landmark: !l.hood, distance: l.hood ? null : Math.round(distance(point, l)) }))
   .filter((l) => l.hood || l.distance <= l.radius).sort((a, b) => a.distance / a.radius - b.distance / b.radius).slice(0, 6);
 
 const fail = (m) => { throw Object.assign(new Error(m), { status: /bulunamadı|yok\.$/.test(m) ? 404 : 400 }); };
 const tr = (s) => (s ?? '').toLocaleLowerCase('tr');
-const where = (p) => [p.district, p.city].filter(Boolean).join(', ');
+const where = (p) => [p.district, p.city, land(p.country)].filter(Boolean).join(', ');
 const user = (n) => ({ username: n, name: D.users[n].name, avatar: D.users[n].avatar ?? null });
 const follows = (a, b) => D.follows.some(([x, y]) => x === a && y === b);
 const blocked = (n) => D.blocks.includes(n);
-const listed = (n) => ({ ...user(n), bio: D.users[n].bio, following: follows(D.me, n) });
-const mine = () => ({ ...user(D.me), bio: D.users[D.me].bio });
+const listed = (n) => ({ ...user(n), bio: D.users[n].bio, following: follows(D.me, n), private: !!D.users[n].private, requested: D.asked.includes(n) });
+const mine = () => ({ ...user(D.me), bio: D.users[D.me].bio, private: !!D.users[D.me].private, quiet: D.quiet, suspendedUntil: null });
+/** Gizli hesabı yalnızca takipçileri görür; etiketlenen kişi o damgayı görür. */
+const open = (n) => n === D.me || !D.users[n].private || follows(D.me, n);
+const dayOnly = (p) => { const d = new Date(p.takenAt); d.setHours(12, 0, 0, 0); return +d; };
 const findUser = (n) => (D.users[n] && !blocked(n) ? n : fail('Böyle bir kullanıcı yok.'));
-const visible = () => D.posts.filter((p) => !blocked(p.user));
+const visible = () => {
+  for (const p of D.posts) if (p.waitsUntil <= Date.now()) p.waitsUntil = null;
+  return D.posts.filter((p) => !blocked(p.user) && (open(p.user) || p.people?.includes(D.me)));
+};
 const findPost = (id) => visible().find((p) => p.id === id) ?? fail('Bu damga bulunamadı.');
 const commentsOf = (id) => D.comments.filter((c) => c.post === id && !blocked(c.user));
-const shape = (p) => ({ id: p.id, photo: p.photo, thumb: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], ...tale(p.place) }, edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
+const shape = (p) => ({ id: p.id, photo: p.photo, thumb: p.thumb ?? p.photo, photos: [p.photo, ...(p.more ?? [])], note: p.note, takenAt: p.hideTime ? dayOnly(p) : p.takenAt, tz: p.tz, hideTime: !!p.hideTime, waitsUntil: p.waitsUntil ?? null, held: false, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], ...tale(p.place) }, edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
   likes: p.likes, liked: !!p.liked, saved: !!p.saved, comments: commentsOf(p.id).length });
 
 function placeFor(b) {
   const spot = near(b)[0]; const w = where(spot);
-  const { district, city } = spot;
-  if (b.placeKey === 'area') { D.places[`area:${w}`] ??= { id: ++D.next, name: w, district, city, kind: 'area' }; return `area:${w}`; }
+  const { district, city, country = null } = spot;
+  if (b.placeKey === 'area') { D.places[`area:${w}`] ??= { id: ++D.next, name: w, district, city, country, kind: 'area' }; return `area:${w}`; }
   if (b.placeKey !== 'custom') {
     const p = near(b).find((x) => x.key === b.placeKey);
-    D.places[p.key] ??= { id: ++D.next, name: p.name, district: p.district, city: p.city, mark: p.mark, kind: p.hood ? 'osm' : 'landmark' };
+    D.places[p.key] ??= { id: ++D.next, name: p.name, district: p.district, city: p.city, country: p.country ?? null, mark: p.mark, kind: p.hood ? 'osm' : 'landmark' };
     return p.key;
   }
   const name = b.placeName.trim();
   if (name.length < 2) fail('Mekanın adını yaz.');
   const key = `custom:${w}:${tr(name)}`;
-  D.places[key] ??= { id: ++D.next, name, district, city, kind: 'custom' };
+  D.places[key] ??= { id: ++D.next, name, district, city, country, kind: 'custom' };
   return key;
 }
 function byKey(key) {
-  const l = all.find((x) => x.key === key); const p = placeStats({}).find((x) => x.key === key);
-  return p ?? (l && { id: null, key, name: l.name, district: l.district, city: l.city, mark: l.mark, kind: 'landmark', lat: l.lat, lng: l.lng });
+  const l = byId.get(key); const p = placeStats({}).find((x) => x.key === key);
+  return p ?? (l && { id: null, key, name: l.name, district: l.district, city: l.city, country: l.country ?? null, mark: l.mark, kind: 'landmark', lat: l.lat, lng: l.lng });
 }
 function placeStats(q) {
   return Object.entries(D.places).map(([key, p]) => {
-    const ps = visible().filter((x) => x.place === key); const l = all.find((x) => x.key === key);
-    return { ...p, ...tale(key), key, lat: l?.lat ?? null, lng: l?.lng ?? null, wished: D.wishes.includes(key), posts: ps.length, cover: ps[0]?.photo, visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
+    const ps = visible().filter((x) => x.place === key); const l = byId.get(key);
+    return { ...p, ...tale(key), key, lat: l?.lat ?? null, lng: l?.lng ?? null, wished: D.wishes.includes(key), posts: ps.length, cover: ps[0]?.photo, rating: rate(p.id), visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
   }).filter((p) => p.posts && placeFilter(q)(p)).sort((a, b) => b.posts - a.posts);
 }
-function profile(n) {
-  const ps = D.posts.filter((p) => p.user === n);
-  const places = [...new Set(ps.map((p) => p.place))].map((k) => {
-    const here = ps.filter((p) => p.place === k);
-    return { ...D.places[k], posts: here.length, firstAt: here.at(-1).takenAt, tz: here.at(-1).tz };
+const tipsOf = (id) => D.tips.filter((t) => t.place === id && !blocked(t.user)).sort((a, b) => b.id - a.id);
+function rate(id) {
+  const ts = tipsOf(id); const best = Map.groupBy ? [...Map.groupBy(ts.filter((t) => t.best), (t) => t.best)].sort((a, b) => b[1].length - a[1].length)[0]?.[0] : null;
+  return { count: ts.length, stars: ts.length ? Math.round((ts.reduce((n, t) => n + t.stars, 0) / ts.length) * 10) / 10 : null, best: best ?? null };
+}
+const PAGE = 60;
+const placesOf = (n) => {
+  const ps = visible().filter((p) => p.user === n);
+  return [...new Set(ps.map((p) => p.place))].map((k) => {
+    const here = ps.filter((p) => p.place === k); const first = here.at(-1);
+    return { ...D.places[k], posts: here.length, firstAt: first.hideTime ? dayOnly(first) : first.takenAt, tz: first.tz, hideTime: !!first.hideTime };
   });
-  const cities = new Set(places.map((p) => p.city)).size;
-  const hour = (p) => Number(new Intl.DateTimeFormat('en', { timeZone: p.tz, hour: 'numeric', hourCycle: 'h23' }).format(p.takenAt));
-  const badges = [['İlk damga', 'İlk fotoğrafını paylaş', ps.length, 1], ['Kâşif', '5 farklı mekan', places.length, 5],
-    ['Simge avcısı', '10 ünlü yer', places.filter((p) => p.kind === 'landmark').length, 10], ['Şehirlerarası', '3 farklı il', cities, 3],
-    ['Gece kuşu', '22.00–04.00 arası bir damga', ps.filter((p) => hour(p) >= 22 || hour(p) < 4).length, 1], ['Gün doğumu', '04.00–07.00 arası bir damga', ps.filter((p) => hour(p) >= 4 && hour(p) < 7).length, 1],
-  ].map(([name, hint, have, need]) => ({ name, hint, have: Math.min(have, need), need, earned: have >= need }));
-  return { ...listed(n), createdAt: D.users[n].createdAt, places, tours: completed(visitsOf(n)), provinces: [...new Set(places.map((p) => p.city))], badges, followsMe: follows(n, D.me),
-    stats: { posts: ps.length, places: places.length, cities, followers: D.follows.filter(([, b]) => b === n).length, following: D.follows.filter(([a]) => a === n).length } };
+};
+const part = (t, tz, o) => Number(new Intl.DateTimeFormat('en', { timeZone: tz, ...o }).format(t));
+const earnedBy = (n) => badgesOf(D.posts.filter((p) => p.user === n).map((p) => ({ hour: part(p.takenAt, p.tz, { hour: 'numeric', hourCycle: 'h23' }), month: part(p.takenAt, p.tz, { month: 'numeric' }), place: D.places[p.place] })), completed(visitsOf(n)).length);
+function profile(n) {
+  const locked = !open(n); const places = placesOf(n); const { stats, badges } = earnedBy(n);
+  const shown = locked ? [] : places;
+  return { ...listed(n), createdAt: D.users[n].createdAt, locked, muted: D.muted.includes(n), followsMe: follows(n, D.me), places: shown.slice(0, PAGE), more: shown.length > PAGE,
+    tours: locked ? [] : completed(visitsOf(n)), provinces: [...new Set(shown.filter((p) => !p.country).map((p) => p.city))], countries: [...new Set(shown.map((p) => p.country).filter(Boolean))], badges: locked ? [] : badges,
+    stats: { ...stats, ...(locked && { places: 0, cities: 0, countries: 0 }), followers: D.follows.filter(([, b]) => b === n).length, following: D.follows.filter(([a]) => a === n).length } };
 }
 const visitsOf = (n) => {
   const v = new Map();
@@ -86,6 +98,11 @@ const visitsOf = (n) => {
   return v;
 };
 const recapRows = () => D.posts.filter((p) => p.user === D.me).map((p) => ({ ...p, place: D.places[p.place] }));
+function accept(n) {
+  if (!D.asked.includes(n)) return;
+  D.asked = D.asked.filter((x) => x !== n); D.follows.unshift([D.me, n]);
+  D.notes.unshift({ id: ++D.next, kind: 'accept', user: n, createdAt: Date.now() }); save();
+}
 const setFlag = (id, flag, on) => {
   const p = findPost(id);
   if (!!p[flag] !== on) { p[flag] = on; if (flag === 'liked') p.likes += on ? 1 : -1; }
@@ -94,7 +111,7 @@ const setFlag = (id, flag, on) => {
 
 const ROUTES = {
   'POST /register': (_, b) => {
-    const n = b.username.trim().toLowerCase();
+    const n = b.username.trim().toLowerCase().split('@')[0];
     if (!/^[a-z0-9_.]{3,20}$/.test(n)) fail('Kullanıcı adı 3–20 karakter olmalı; harf (a–z), rakam, nokta ve alt çizgi kullanılabilir.');
     if (D.users[n]?.sample) fail('Bu kullanıcı adı alınmış.');
     if (!D.users[n]) {
@@ -123,28 +140,47 @@ const ROUTES = {
   },
   'POST /logout': () => { D.me = null; return {}; },
   'GET /me': () => mine(),
-  'PATCH /me': (_, b) => { for (const k of ['name', 'bio', 'avatar']) if (k in b) D.users[D.me][k] = b[k].trim(); return mine(); },
+  'PATCH /me': (_, b) => { 
+    for (const k of ['name', 'bio', 'avatar']) if (k in b) D.users[D.me][k] = b[k].trim();
+    if (b.quiet) D.quiet = b.quiet;
+    if ('private' in b) {
+      D.users[D.me].private = b.private;
+      // Onaylama denenebilsin diye gizli hesaba geçince örnek bir istek gelir; geri açılınca bekleyenler kabul edilir.
+      if (b.private) { if (!follows('can.deniz', D.me) && !D.requests.includes('can.deniz')) D.requests.push('can.deniz'); } else for (const n of D.requests.splice(0)) D.follows.unshift([n, D.me]);
+    }
+    return mine(); },
   'DELETE /me': () => { D = seed(landmarks); return {}; },
   'GET /me/blocked': () => D.blocks.map(user),
+  'GET /me/muted': () => D.muted.map(user),
+  'PUT /users/:/mute': (n) => { if (!D.muted.includes(n)) D.muted.push(n); return {}; },
+  'DELETE /users/:/mute': (n) => { D.muted = D.muted.filter((x) => x !== n); return {}; },
+  'DELETE /users/:/follower': (n) => { D.follows = D.follows.filter(([a, b]) => a !== n || b !== D.me); return {}; },
+  'GET /requests': () => D.requests.filter((n) => !blocked(n)).map(listed),
+  'PUT /requests/:': (n) => { D.requests = D.requests.filter((x) => x !== n); if (!follows(n, D.me)) D.follows.unshift([n, D.me]); return {}; },
+  'DELETE /requests/:': (n) => { D.requests = D.requests.filter((x) => x !== n); return {}; },
   'GET /notifications': () => D.notes.filter((n) => !blocked(n.user)).map((n) => ({ ...n, fresh: n.createdAt > D.seen, user: listed(n.user) })),
-  'GET /notifications/count': () => ({ count: D.notes.filter((n) => !blocked(n.user) && n.createdAt > D.seen).length }),
+  'GET /notifications/count': () => ({ count: D.requests.length + D.notes.filter((n) => !blocked(n.user) && n.createdAt > D.seen).length }),
   'POST /notifications/seen': () => { D.seen = Date.now(); return {}; },
   'POST /nearby': (_, b) => { const c = near(b); return { candidates: c, area: c[0] }; },
   'GET /posts': (_, __, q) => {
     let ps = visible();
     if (q.has('user')) ps = ps.filter((p) => p.user === q.get('user'));
     if (q.has('place')) ps = ps.filter((p) => D.places[p.place].id === Number(q.get('place')));
-    if (q.has('feed')) ps = ps.filter((p) => p.user === D.me || follows(D.me, p.user));
+    if (q.has('feed')) ps = ps.filter((p) => p.user === D.me || (follows(D.me, p.user) && !D.muted.includes(p.user)));
+    if (!q.has('user') && !q.has('place') && !q.has('saved')) ps = ps.filter((p) => !D.muted.includes(p.user));
     if (q.has('saved')) ps = ps.filter((p) => p.saved);
     return { posts: ps.map(shape), more: false };
   },
   'POST /posts': (_, b) => {
-    const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0, people: b.people };
+    if (D.posts.filter((x) => x.user === D.me && x.takenAt > Date.now() - 864e5).length >= 60) fail('Bugünlük damga sınırına ulaştın. Yarın devam edebilirsin.');
+    const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, thumb: b.thumb, more: (b.more ?? []).map((x) => x.photo), note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0, people: b.people, hideTime: !!b.hideTime, waitsUntil: b.delay ? Date.now() + b.delay * 6e4 : null };
+    if (D.posts.filter((x) => x.user === D.me && x.place === p.place && x.takenAt > Date.now() - 864e5).length >= 5) fail('Aynı yere bir günde en fazla 5 damga basabilirsin.');
+    const before = new Set(earnedBy(D.me).badges.filter((x) => x.earned).map((x) => x.id));
     const first = !p.place.startsWith('area:') && !D.posts.some((x) => x.place === p.place);
     const had = new Set(completed(visitsOf(D.me)).map((t) => t.slug));
     D.posts.unshift(p);
     D.wishes = D.wishes.filter((k) => k !== p.place);
-    return { ...shape(p), first, completed: completed(visitsOf(D.me)).filter((t) => !had.has(t.slug)) };
+    return { ...shape(p), first, completed: completed(visitsOf(D.me)).filter((t) => !had.has(t.slug)), earned: earnedBy(D.me).badges.filter((x) => x.earned && !before.has(x.id)) };
   },
   'GET /recap': () => recapYears(recapRows()),
   'GET /recap/:': (y) => {
@@ -153,12 +189,18 @@ const ROUTES = {
   },
   'GET /posts/:': (id) => shape(findPost(+id)),
   'PATCH /posts/:': (id, b) => {
-    const p = findPost(+id); const note = b.note.trim();
-    if (note !== p.note) { p.note = note; p.edited = true; }
-    p.people = b.people; return shape(p);
+    const p = findPost(+id);
+    if (b.now) p.waitsUntil = null;
+    if ('hideTime' in b) p.hideTime = b.hideTime;
+    if ('note' in b && b.note.trim() !== p.note) { p.note = b.note.trim(); p.edited = true; }
+    if (b.people) p.people = b.people;
+    return shape(p);
   },
   'DELETE /posts/:/with': (id) => { const p = findPost(+id); p.people = p.people.filter((n) => n !== D.me); return shape(p); },
   'DELETE /posts/:': (id) => { D.posts = D.posts.filter((p) => p.id !== +id); D.comments = D.comments.filter((c) => c.post !== +id); return {}; },
+  'GET /posts/:/likes': (id) => { // örnek beğenilerin tek tek sahibi yoktur
+    const p = findPost(+id); return [...(p.liked ? [D.me] : []), ...Object.keys(D.users).filter((n) => n !== D.me && n !== p.user && !blocked(n))].slice(0, p.likes).map(listed);
+  },
   'PUT /posts/:/like': (id) => setFlag(+id, 'liked', true),
   'DELETE /posts/:/like': (id) => setFlag(+id, 'liked', false),
   'PUT /posts/:/save': (id) => setFlag(+id, 'saved', true),
@@ -180,7 +222,7 @@ const ROUTES = {
   },
   'GET /week': () => {
     const rank = (n) => (n === D.me ? 0 : follows(D.me, n) ? 1 : 2);
-    const recent = D.posts.filter((p) => p.takenAt > Date.now() - 7 * 864e5 && !blocked(p.user));
+    const recent = visible().filter((p) => p.takenAt > Date.now() - 7 * 864e5 && !D.muted.includes(p.user));
     return [...new Set(recent.map((p) => p.user))].sort((a, b) => rank(a) - rank(b))
       .map((n) => ({ user: user(n), posts: recent.filter((p) => p.user === n).reverse().map(shape) }));
   },
@@ -188,14 +230,26 @@ const ROUTES = {
   'GET /users/:': (n) => profile(findUser(n)),
   'GET /users/:/followers': (n) => D.follows.filter(([a, b]) => b === n && !blocked(a)).map(([a]) => listed(a)),
   'GET /users/:/following': (n) => D.follows.filter(([a, b]) => a === n && !blocked(b)).map(([, b]) => listed(b)),
-  'PUT /users/:/follow': (n) => { if (!follows(D.me, n)) D.follows.unshift([D.me, n]); return {}; },
-  'DELETE /users/:/follow': (n) => { D.follows = D.follows.filter(([a, b]) => a !== D.me || b !== n); return {}; },
+  'GET /users/:/places': (n, __, q) => {
+    const from = Number(q.get('from') ?? 0); const list = open(n) ? placesOf(n).filter((p) => !q.has('city') || (!p.country && p.city === q.get('city'))) : [];
+    return { places: list.slice(from, from + PAGE), more: list.length > from + PAGE };
+  },
+  'PUT /users/:/follow': (n) => {
+    if (follows(D.me, n)) return { following: true };
+    if (!D.users[n].private) { D.follows.unshift([D.me, n]); return { following: true }; }
+    if (!D.asked.includes(n)) { // örnek gizli hesap isteği birkaç saniye sonra kabul eder
+      D.asked.push(n); setTimeout(() => accept(n), 6000);
+    }
+    return { requested: true };
+  },
+  'DELETE /users/:/follow': (n) => {
+    D.asked = D.asked.filter((x) => x !== n); D.follows = D.follows.filter(([a, b]) => a !== D.me || b !== n); return {}; },
   'PUT /users/:/block': (n) => { D.blocks.push(n); D.follows = D.follows.filter(([a, b]) => !(a === D.me && b === n) && !(a === n && b === D.me)); return {}; },
   'DELETE /users/:/block': (n) => { D.blocks = D.blocks.filter((x) => x !== n); return {}; },
   'POST /reports': () => ({}),
   'GET /landmarks': (_, __, q) => {
     const dull = (l) => ['ucak', 'tren', 'stadyum', 'baraj'].includes(l.mark);
-    const list = all.filter((l) => l.city === q.get('city')).sort((a, b) => dull(a) - dull(b));
+    const list = all.filter((l) => !l.country && l.city === q.get('city')).sort((a, b) => dull(a) - dull(b));
     return { total: list.length, places: list.slice(0, 15).map((l) => ({ ...l, ...tale(l.key) })) };
   },
   'GET /routes': () => { const v = visitsOf(D.me); return routes.map((t) => progress(t, v)); },
@@ -218,20 +272,30 @@ const ROUTES = {
     const seen = new Set(stamped.map((p) => p.key));
     return [...stamped, ...all.filter((l) => !seen.has(l.key) && placeFilter(f)(l)).sort(byName(f.q)).slice(0, 40 - stamped.length).map((l) => ({ ...l, id: null, kind: 'landmark', posts: 0, cover: null }))];
   },
+  'GET /atlas': () => all.map((l) => [l.key, l.name, l.district ?? '', l.city ?? '', l.country ?? '', l.lat, l.lng, markOf(l).glyph]),
+  'GET /map': () => ({ been: [...visitsOf(D.me).keys()], wished: D.wishes, extra: [] }),
+  'GET /places/:/tips': (id, _, q) => tipsOf(+id).filter((t) => t.id < Number(q.get('before') ?? 1e15)).slice(0, 20).map((t) => ({ ...t, mine: t.user === D.me, held: false, user: user(t.user) })),
+  'PUT /places/:/tip': (id, b) => {
+    if (!b.stars) fail('Bir puan seç.');
+    const old = D.tips.find((t) => t.place === +id && t.user === D.me); const t = { stars: b.stars, best: b.best, body: b.body.trim(), createdAt: Date.now() };
+    if (old) Object.assign(old, t); else D.tips.push({ id: ++D.next, place: +id, user: D.me, ...t });
+    return {};
+  },
+  'DELETE /places/:/tip': (id) => { D.tips = D.tips.filter((t) => t.place !== +id || t.user !== D.me); return {}; },
   'GET /known/:': (key) => ({ ...(byKey(key) ?? fail('Bu mekan bulunamadı.')), ...tale(key), posts: 0, visitors: 0, visited: false, first: null, wished: D.wishes.includes(key) }),
   'GET /wishes': () => D.wishes.map(byKey).filter(Boolean),
   'PUT /wishes': (_, b) => { if (!D.wishes.includes(b.key)) D.wishes.unshift(b.key); return {}; },
   'DELETE /wishes': (_, b) => { D.wishes = D.wishes.filter((k) => k !== b.key); return {}; },
   'GET /places/:': (id) => {
     const p = placeStats({}).find((x) => x.id === +id);
-    if (!p) return { ...Object.values(D.places).find((x) => x.id === +id), posts: 0, visitors: 0 };
+    if (!p) return { ...Object.values(D.places).find((x) => x.id === +id), posts: 0, visitors: 0, rating: { count: 0 } };
     const f = D.posts.filter((x) => D.places[x.place].id === +id).reduce((a, b) => (b.takenAt < a.takenAt ? b : a));
-    return { ...p, first: p.kind === 'area' || blocked(f.user) ? null : { user: user(f.user), at: f.takenAt, tz: f.tz } };
+    return { ...p, first: p.kind === 'area' || blocked(f.user) || !open(f.user) ? null : { user: user(f.user), at: f.takenAt, tz: f.tz } };
   },
 };
 
 // Tanıtım metinleri büyük: açılışı bekletmeden iner, yalnızca gösterileceği yerde beklenir.
-const stories = import('./wiki-stories.js').then((m) => addStories(m.texts)).catch(() => {});
+const stories = Promise.all(['./wiki-stories.js', './world-stories.js'].map((f) => import(f).then((m) => addStories(m.texts)).catch(() => {})));
 export async function api(method, url, body = {}) {
   const [path, qs] = url.split('?');
   const parts = path.split('/'); // ['', 'posts', '12', 'like']
@@ -244,14 +308,16 @@ export async function api(method, url, body = {}) {
   return out;
 }
 export const push = { state: async () => 'demo', enable: async () => {}, disable: async () => {} };
+export const remember = () => {};
+export const install = () => {};
 export const currentUser = async () => (D.me ? mine() : null);
 
 let spot = 'landmark:kiz-kulesi';
 export const locate = async () => {
-  const l = spot === UNKNOWN.key ? UNKNOWN : all.find((x) => x.key === spot);
+  const l = spot === UNKNOWN.key ? UNKNOWN : byId.get(spot);
   return l === UNKNOWN ? { lat: 0, lng: 0, accuracy: 10 } : { lat: l.lat, lng: l.lng, accuracy: 10 };
 };
-const label = (l) => `${l.name}, ${l.city}`;
+const label = (l) => [l.name, l.city, land(l.country)].filter(Boolean).join(', ');
 export const spotPicker = (h, find) => {
   const pick = h('select', { onchange: (e) => { spot = e.target.value; find(); } }, h('option', { value: UNKNOWN.key }, 'Bilinmeyen bir yer (normal damga)'),
     [...landmarks].sort((a, b) => a.city.localeCompare(b.city, 'tr')).map((l) => h('option', { value: l.key, selected: l.key === spot }, `${l.city}: ${l.name}`)));

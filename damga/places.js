@@ -1,17 +1,12 @@
 import { landmarks } from './landmarks.js';
 import { known } from './known.js';
-
-const rad = (d) => (d * Math.PI) / 180;
-export function distance(a, b) {
-  const s = Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
-    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.sqrt(s));
-}
+import { world } from './world.js';
+import { distance } from './public/atlas.js';
 
 export function nearbyLandmarks(point) {
   const slack = Math.min(point.accuracy || 0, 200); // GPS hata payı
   // Uzak enlemdekiler baştan elenir; elle yazılmış yerler listede öne geçer.
-  return [...landmarks, ...known.filter((l) => Math.abs(l.lat - point.lat) < 0.03)]
+  return [...landmarks, ...[...known, ...world].filter((l) => Math.abs(l.lat - point.lat) < 0.03)]
     .map((l) => ({ ...l, distance: Math.round(distance(point, l)) }))
     .filter((l) => l.distance <= l.radius + slack)
     .sort((a, b) => a.distance / a.radius - b.distance / b.radius)
@@ -31,9 +26,15 @@ const isAddress = (j) => ['highway', 'place', 'boundary', 'landuse'].includes(j.
   : j.category === 'building' && ['yes', 'house', 'residential', 'apartments', 'detached', 'terrace'].includes(j.type);
 
 // OpenStreetMap Nominatim: herkese açık sunucusu saniyede en fazla 1 istek ister,
-// bu yüzden istekler sıraya girer ve sonuçlar önbelleğe alınır.
+// bu yüzden istekler sıraya girer ve sonuçlar önbelleğe alınır. Nominatim ile uyumlu ücretli bir servis
+// kullanılacaksa anahtar GEOCODER_URL içine, izin verilen hız GEOCODER_GAP_MS ile yazılır.
 const GEOCODER = process.env.GEOCODER_URL ?? 'https://nominatim.openstreetmap.org/reverse';
+const GAP = Math.max(20, Number(process.env.GEOCODER_GAP_MS) || 1100);
+const QUEUE = Math.max(5, Math.floor(5000 / GAP));
 const cache = new Map();
+/** Kalıcı önbellek: { get(id), set(id, sonuç) }. Sunucu açılırken bağlanır. */
+let store = null;
+export const keepGeocodes = (s) => { store = s; cache.clear(); };
 let queue = Promise.resolve();
 let waiting = 0;
 
@@ -43,31 +44,37 @@ export function parseGeocode(j) {
   const city = a.province || a.state || a.city || a.town || null;
   // İstanbul gibi yerlerde ilçe `city`, Sivas gibi yerlerde `county` ("Sivas Merkez") alanında gelir.
   const district = (a.town || a.county || a.city_district || a.city || a.village || '').replace(/ Belediyesi$/, '').replace(`${city} Merkez`, 'Merkez') || null;
-  const name = (!isAddress(j) && j.name) || null;
+  const category = j.category ?? j.class; // servise göre değişir
+  const name = (!isAddress({ type: j.type, category }) && j.name) || null;
   const hood = a.suburb || a.neighbourhood || a.quarter || a.village || a.hamlet || null;
-  return { key: `osm:${j.osm_type}:${j.osm_id}`, name, mark: OSM_MARKS[j.type] ?? null, hood, district: district === city ? null : district, city };
+  const country = a.country_code && a.country_code !== 'tr' ? a.country_code.toUpperCase() : null;
+  return { key: `osm:${j.osm_type}:${j.osm_id}`, name, mark: OSM_MARKS[j.type] ?? null, hood, district: district === city ? null : district, city,
+    ...(country && { country }), ...(name && j.lat && { lat: +j.lat, lng: +j.lon }) }; // mekanın kendi yeri, kişinin değil
 }
 
 async function reverseGeocode({ lat, lng }) {
   if (!GEOCODER) return null;
   const id = `${lat.toFixed(4)},${lng.toFixed(4)}`;
   if (cache.has(id)) return cache.get(id);
-  if (waiting >= 5) return null;
+  const kept = store?.get(id);
+  if (kept) { cache.set(id, kept); return kept; }
+  if (waiting >= QUEUE) return null;
   waiting++;
   const job = queue.then(async () => {
     if (cache.has(id)) return cache.get(id);
     const url = new URL(GEOCODER);
     const [la, ln] = id.split(',');
-    url.search = new URLSearchParams({ lat: la, lon: ln, format: 'jsonv2', zoom: '18', 'accept-language': 'tr' });
+    for (const [k, v] of Object.entries({ lat: la, lon: ln, format: 'jsonv2', zoom: '18', 'accept-language': 'tr' })) url.searchParams.set(k, v);
     const res = await fetch(url, { headers: { 'User-Agent': 'damga-app/0.1' }, signal: AbortSignal.timeout(4000) });
     if (!res.ok) throw new Error(`geocoder ${res.status}`);
     const found = parseGeocode(await res.json());
     if (cache.size >= 5000) cache.delete(cache.keys().next().value);
     cache.set(id, found);
+    if (found) store?.set(id, found);
     return found;
   }).catch((e) => { console.warn('Adres bulunamadı:', e.message); return null; })
     .finally(() => { waiting--; });
-  queue = job.then(() => new Promise((r) => { setTimeout(r, 1100).unref(); }));
+  queue = job.then(() => new Promise((r) => { setTimeout(r, GAP).unref(); }));
   return job;
 }
 
@@ -75,7 +82,7 @@ async function reverseGeocode({ lat, lng }) {
 export async function recognize(point) {
   const near = nearbyLandmarks(point);
   const osm = await reverseGeocode(point);
-  const known = near.map(({ key, name, district, city, mark, distance: d, radius }) => ({ key, name, mark: mark ?? null, city, distance: d, landmark: true,
+  const known = near.map(({ key, name, district, city, country, mark, distance: d, radius }) => ({ key, name, mark: mark ?? null, city, ...(country && { country }), distance: d, landmark: true,
     district: district ?? (osm?.city === city ? osm.district : null), close: key.startsWith('landmark:') || d <= radius / 2 }));
   const { hood, ...spot } = osm ?? {};
   // İçinde bulunulan mekan (kafe, otel…), uzaktaki bilinen yerden önce gelir.
@@ -83,8 +90,8 @@ export async function recognize(point) {
   const candidates = [...known.filter((c) => c.close), ...here, ...known.filter((c) => !c.close)].map(({ close, ...c }) => c);
   // Bilinmeyen yer: mahallenin adını taşıyan sade damga.
   if (hood && hood !== osm.district) {
-    candidates.push({ key: `mahalle:${[hood, osm.district, osm.city].join(':')}`, name: hood, mark: 'pin', district: osm.district, city: osm.city, distance: null, landmark: false, hood: true });
+    candidates.push({ key: `mahalle:${[hood, osm.district, osm.city].join(':')}`, name: hood, mark: 'pin', district: osm.district, city: osm.city, ...(osm.country && { country: osm.country }), distance: null, landmark: false, hood: true });
   }
   const from = osm?.city ? osm : near[0];
-  return { candidates, area: from ? { district: from.district, city: from.city } : null };
+  return { candidates, area: from ? { district: from.district ?? null, city: from.city, ...(from.country && { country: from.country }) } : null };
 }

@@ -1,11 +1,11 @@
-// Komut satırından yönetim: node moderate.js | sil <no> | kapat <no> | yonetici <kullanıcı adı> | yonetici-kaldir <kullanıcı adı>
+// Komut satırından yönetim: node moderate.js | kapat <no> | uyar <no> | sil <no> | aski <no> | yonetici <kullanıcı adı> | yonetici-kaldir <kullanıcı adı>
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { listReports, resolveReport } from './moderation.js';
 
 const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, 'data');
 const db = new DatabaseSync(path.join(dataDir, 'damga.db'));
-db.exec('PRAGMA foreign_keys = ON');
+db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000');
 const [action, arg] = process.argv.slice(2);
 
 if (!action) {
@@ -16,5 +16,5 @@ if (!action) {
   const r = db.prepare('UPDATE users SET admin = ? WHERE username = ?').run(action === 'yonetici' ? 1 : 0, arg ?? '');
   console.log(r.changes ? 'Tamam.' : 'Böyle bir kullanıcı yok.');
 } else if (resolveReport(db, path.join(dataDir, 'photos'), Number(arg), action)) {
-  console.log(action === 'sil' ? 'İçerik silindi.' : 'Şikâyet kapatıldı.');
+  console.log({ sil: 'İçerik silindi.', kapat: 'Şikâyet kapatıldı.', uyar: 'Kişi uyarıldı.', aski: 'Hesap 7 gün askıya alındı.' }[action]);
 } else { console.error('Böyle bir şikâyet ya da komut yok.'); process.exit(1); }

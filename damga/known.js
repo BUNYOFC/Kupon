@@ -1,6 +1,6 @@
 // Türkiye'nin bilinen yerleri: Türkçe Vikipedi'de maddesi olan yapılar, müzeler, ören yerleri, doğal alanlar…
 // Kaynak: Wikidata (CC0). En çok bilinenden aza sıralıdır. Satır: numara|ad|ilçe|il|enlem|boylam|damga simgesi
-const RADIUS = { cami: 200, kilise: 200, sinagog: 150, kale: 400, kule: 250, fener: 350, saray: 200, sutun: 500, muze: 180, anit: 200, kopru: 400, cesme: 100, hamam: 120, sarnic: 120, su: 1800, selale: 500, baraj: 800, ada: 1200, plaj: 500, dag: 2000, kayak: 1500, magara: 400, agac: 500, carsi: 200, avm: 250, stadyum: 300, ucak: 1500, tren: 250, vapur: 200, sahne: 150, meydan: 200, sokak: 400 };
+export const RADIUS = { cami: 200, kilise: 200, sinagog: 150, kale: 400, kule: 250, fener: 350, saray: 200, sutun: 500, muze: 180, anit: 200, kopru: 400, cesme: 100, hamam: 120, sarnic: 120, su: 1800, selale: 500, baraj: 800, ada: 1200, plaj: 500, dag: 2000, kayak: 1500, magara: 400, agac: 500, carsi: 200, avm: 250, stadyum: 300, ucak: 1500, tren: 250, vapur: 200, sahne: 150, meydan: 200, sokak: 400 };
 const rows = `
 72303|Ağrı Dağı||Ağrı|39.7019|44.2983|dag
 43018|Artemis Tapınağı||İzmir|37.9497|27.3639|sutun
