@@ -358,7 +358,10 @@ function ofThem(n) {
 }
 const plain = (s) => s.toLocaleLowerCase('tr').replace(/[âîû]/g, (c) => ({ â: 'a', î: 'i', û: 'u' })[c]);
 /** Gidilecek yerin adı, hikâyesi ve yol tarifi. */
-const spotCard = (l) => h('section', { class: 'spot' }, h('h3', {}, l.name), h('p', { class: 'soft small' }, where(l)), l.story && h('p', {}, l.story),
+/** Hazır metinler Vikipedi'den kısaltılmıştır; lisansı gereği kaynağı gösterilir. */
+const tellStory = ({ story: text, source }) => [h('p', {}, text), source && h('p', { class: 'soft tiny credit' }, h('a', { href: source, target: '_blank', rel: 'noopener' }, 'Vikipedi'), '’den kısaltıldı, ',
+  h('a', { href: 'https://creativecommons.org/licenses/by-sa/4.0/deed.tr', target: '_blank', rel: 'noopener' }, 'CC BY-SA 4.0'))];
+const spotCard = (l) => h('section', { class: 'spot' }, h('p', { class: 'soft small' }, where(l)), l.story && tellStory(l),
   h('a', { class: 'btn alt small', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}` }, 'Haritada aç'));
 // ---- Rotalar ----
 /** Tamamlanan rotanın çift halkalı, tırtıklı mührü. */
@@ -415,31 +418,27 @@ async function posterPage(y) {
     h('button', { class: 'btn red', onclick: () => (demo ? toast('Yazdırma yayındaki sürümde çalışır.') : print()) }, 'Yazdır ya da PDF kaydet')), h('div', { class: 'sheetwrap' }, poster));
 }
 
-const REGIONS = Object.entries({
-  Marmara: 'Balıkesir Bilecik Bursa Çanakkale Edirne İstanbul Kırklareli Kocaeli Sakarya Tekirdağ Yalova',
-  Ege: 'Afyonkarahisar Aydın Denizli İzmir Kütahya Manisa Muğla Uşak',
-  Akdeniz: 'Adana Antalya Burdur Hatay Isparta Kahramanmaraş Mersin Osmaniye',
-  'İç Anadolu': 'Aksaray Ankara Çankırı Eskişehir Karaman Kayseri Kırıkkale Kırşehir Konya Nevşehir Niğde Sivas Yozgat',
-  Karadeniz: 'Amasya Artvin Bartın Bayburt Bolu Çorum Düzce Giresun Gümüşhane Karabük Kastamonu Ordu Rize Samsun Sinop Tokat Trabzon Zonguldak',
-  'Doğu Anadolu': 'Ağrı Ardahan Bingöl Bitlis Elazığ Erzincan Erzurum Hakkâri Iğdır Kars Malatya Muş Tunceli Van',
-  'Güneydoğu Anadolu': 'Adıyaman Batman Diyarbakır Gaziantep Kilis Mardin Siirt Şanlıurfa Şırnak',
-}).map(([name, list]) => [name, list.split(' ')]);
 const beenTo = (u) => { const seen = new Set(u.provinces.map(plain)); return new Set(provinces.map(([n]) => n).filter((n) => seen.has(plain(n)))); };
-/** `onpick` verilirse illere dokunulabilir; özet ve posterde harita yalnızca resimdir. */
+/** `onpick` verilirse illere dokunulabilir. İller düğme ya da odaklanabilir öğe değildir: iOS onların
+ *  çevresine dikdörtgen çerçeve çizer. Klavye ve ekran okuyucu için haritanın altındaki il listesi vardır. */
 function turkeyMap(u, onpick) {
   const been = beenTo(u);
   // Gezilen iller sona çizilir, böylece kenarlıkları komşularının altında kalmaz.
-  const shapes = [...provinces].sort((a, b) => been.has(a[0]) - been.has(b[0])).map(([name, d]) => h('path', { d, class: been.has(name) ? 'on' : null, 'data-il': name,
-    ...(onpick && { role: 'button', tabindex: been.has(name) ? 0 : -1, 'aria-label': `${name}, ${been.has(name) ? 'gidildi' : 'gidilmedi'}`, onclick: () => onpick(name),
-      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onpick(name); } } }) }));
-  return h('section', { class: 'map pad' }, h('p', {}, '81 ilin ', h('b', {}, ofThem(been.size))), h('svg', { viewBox, role: onpick ? 'group' : 'img', 'aria-label': `Türkiye haritası, ${been.size} il gezildi` }, shapes));
+  const shapes = [...provinces].sort((a, b) => been.has(a[0]) - been.has(b[0])).map(([name, d]) => h('path', { d, class: been.has(name) ? 'on' : null, 'data-il': name }));
+  return h('section', { class: `map pad${onpick ? ' live' : ''}` }, h('p', {}, '81 ilin ', h('b', {}, ofThem(been.size))),
+    h('svg', { viewBox, role: 'img', 'aria-label': `Türkiye haritası, ${been.size} il gezildi`, onclick: onpick && ((e) => { const { il } = e.target.dataset; if (il) onpick(il); }) }, shapes));
 }
 /** Haritada seçilen il parlar; damgaların ve gidilecek yerler haritanın altında listelenir. */
 function liveMap(u, mine) {
-  const panel = h('div', { class: 'il', 'aria-live': 'polite' }, h('p', { class: 'soft small' }, 'Bir ile dokun, oradaki yerleri gör.'));
+  const been = beenTo(u);
+  const list = h('select', { 'aria-label': 'İl seç', onchange: () => pick(list.value) }, h('option', { value: '', disabled: true, selected: true }, 'Haritada bir ile dokun ya da seç'),
+    provinces.map(([n]) => n).sort((a, b) => a.localeCompare(b, 'tr')).map((n) => h('option', { value: n }, been.has(n) ? `${n} ✓` : n)));
+  const info = h('div', { class: 'stack', 'aria-live': 'polite' });
+  const panel = h('div', { class: 'il' }, list, info);
   let turn = 0;
   const pick = async (name) => {
     const n = ++turn;
+    list.value = name;
     const svg = map.querySelector('svg');
     svg.querySelector('.pick')?.remove();
     const path = svg.querySelector(`[data-il="${name}"]`);
@@ -448,9 +447,9 @@ function liveMap(u, mine) {
     let found = { total: 0, places: [] };
     try { found = await api('GET', `/landmarks?city=${encodeURIComponent(name)}`); } catch (e) { toast(e.message); }
     if (n !== turn) return;
-    const been = new Set(own.map((p) => plain(p.name)));
-    const rest = found.places.filter((p) => !been.has(plain(p.name)));
-    panel.replaceChildren(h('div', { class: 'row' }, h('h2', { class: 'grow big' }, name), h('span', { class: 'soft small' }, own.length ? `${num(own.length)} mekan gezildi` : 'Henüz damga yok')),
+    const names = new Set(own.map((p) => plain(p.name)));
+    const rest = found.places.filter((p) => !names.has(plain(p.name)));
+    info.replaceChildren(h('div', { class: 'row' }, h('h2', { class: 'grow big' }, name), h('span', { class: 'soft small' }, own.length ? `${num(own.length)} mekan gezildi` : 'Henüz damga yok')),
       own.length ? h('ul', { class: 'ilmarks' }, own.map((p) => h('li', {}, h('a', { href: `/m/${p.id}`, 'aria-label': p.name }, postmark(p, p.firstAt, p.tz))))) : '',
       rest.length ? h('h3', {}, mine ? 'Sırada ne var?' : 'Gidilecek yerler') : '',
       h('ul', { class: 'togo' }, rest.map((p) => { const { glyph, tint } = markOf(p); return h('li', {}, h('button', { onclick: () => sheet(p.name, () => spotCard(p)) },
@@ -458,19 +457,8 @@ function liveMap(u, mine) {
       found.total > found.places.length ? h('p', { class: 'soft small' }, `Bu ilde ${num(found.total)} bilinen yerin kendi damgası var.`) : '');
   };
   const map = turkeyMap(u, pick);
-  return { map, panel, pick };
+  return { map, panel };
 }
-async function mapPage(name) {
-  const u = await api('GET', `/users/${name}`);
-  const been = beenTo(u);
-  const { map, panel } = liveMap(u, u.username === me.username);
-  const wide = h('div', { class: 'wide', tabindex: 0, 'aria-label': 'Harita, yana kaydırılabilir' }, map.querySelector('svg'));
-  map.append(wide);
-  return h('div', {}, topbar(u.username === me.username ? 'Haritam' : `${u.username}, harita`), h('div', { class: 'card' }, map, panel),
-    h('h2', { class: 'pad' }, 'Bölgeler'), h('ul', { class: 'badges pad' }, REGIONS.map(([region, list]) => { const n = list.filter((c) => been.has(c)).length;
-      return h('li', {}, h('b', {}, region), `${list.length} ilin ${ofThem(n)}`, h('span', { class: 'bar' }, h('span', { style: `width:${(n / list.length) * 100}%` }))); })));
-}
-
 const today = () => new Date().toLocaleDateString('en-CA');
 async function memories() {
   const box = h('div');
@@ -543,7 +531,7 @@ async function recapPage(y) {
   mark();
   return h('div', { class: 'recap' }, h('header', {}, h('div', { class: 'dots', 'aria-hidden': 'true' }, dots), iconBtn('close', 'Kapat', goBack)), strip, h('footer', {}, prev, next));
 }
-const story = (place) => h('section', { class: 'story' }, h('h2', {}, 'Mekanın hikâyesi'), h('p', {}, place.story));
+const story = (place) => h('section', { class: 'story' }, h('h2', {}, 'Mekanın hikâyesi'), tellStory(place));
 
 async function suggestions(title) {
   const us = await api('GET', '/suggestions');
@@ -684,7 +672,7 @@ async function profile(name) {
   h('div', { class: 'pad row' }, mine ? [h('a', { class: 'btn alt small grow', href: '/ayarlar' }, 'Profili düzenle'),
     years.length > 0 && h('a', { class: 'btn alt small grow', href: `/ozet/${years[0]}` }, `${years[0]} özeti`)]
     : Object.assign(followButton(u, (on) => { u.stats.followers += on ? 1 : -1; followers.textContent = num(u.stats.followers); }), {})),
-  h('div', { class: 'card' }, live.map, live.panel, h('a', { class: 'btn alt small wide', href: `/harita/${u.username}` }, 'Haritayı büyüt')),
+  h('div', { class: 'card' }, live.map, live.panel),
   await segments([
     ['Damgalar', () => postList({ user: u.username }, gridItem, 'grid', () => emptyBox('Henüz damga yok', mine ? 'İlk fotoğrafını çek, profilin dolsun.' : 'Paylaşınca burada görünecek.', mine)), 'grid'],
     ['Pasaport', passport, 'stamp'],
@@ -853,7 +841,7 @@ function capture() {
 
 // ---- Yönlendirme ----
 const ROUTES = [
-  [/^\/$/, feed, 'Damga'], [/^\/kesfet$/, explore, 'Keşfet'], [/^\/cek$/, capture, 'Fotoğraf çek'], [/^\/bildirimler$/, notificationsPage, 'Bildirimler'], [/^\/ayarlar$/, settings, 'Ayarlar'], [/^\/ozet\/(\d{4})$/, recapPage, 'Yıl özeti'], [/^\/rota\/([a-z0-9_.]+)$/, tourPage, 'Rota'], [/^\/pasaport\/(\d{4})$/, posterPage, 'Basılacak pasaport'], [/^\/harita\/([a-z0-9_.]+)$/, mapPage, 'Harita'],
+  [/^\/$/, feed, 'Damga'], [/^\/kesfet$/, explore, 'Keşfet'], [/^\/cek$/, capture, 'Fotoğraf çek'], [/^\/bildirimler$/, notificationsPage, 'Bildirimler'], [/^\/ayarlar$/, settings, 'Ayarlar'], [/^\/ozet\/(\d{4})$/, recapPage, 'Yıl özeti'], [/^\/rota\/([a-z0-9_.]+)$/, tourPage, 'Rota'], [/^\/pasaport\/(\d{4})$/, posterPage, 'Basılacak pasaport'],
   [/^\/davet\/([a-z0-9_.]+)$/, profile, 'Profil'],
   [/^\/u\/([a-z0-9_.]+)$/, profile, 'Profil'], [/^\/d\/(\d+)$/, postPage, 'Damga'], [/^\/m\/(\d+)$/, placePage, 'Mekan'],
 ];

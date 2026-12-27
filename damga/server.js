@@ -5,7 +5,8 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'no
 import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { recognize } from './places.js';
-import { storyOf } from './stories.js';
+import { tale, addStories } from './stories.js';
+import { texts } from './wiki-stories.js';
 import { landmarks } from './landmarks.js';
 import { known } from './known.js';
 import { routes as tours, progress, completed } from './routes.js';
@@ -109,6 +110,8 @@ function readTimeZone(tz) {
   try { return new Intl.DateTimeFormat('tr', { timeZone: tz }).resolvedOptions().timeZone; } catch { return 'UTC'; }
 }
 
+addStories(texts);
+
 export function createApp({ dataDir, recognizer = recognize }) {
   const photoDir = path.join(dataDir, 'photos');
   fs.mkdirSync(photoDir, { recursive: true });
@@ -143,7 +146,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
   const shapePost = (r) => ({
     id: r.id, photo: `/photos/${r.photo}`, note: r.note, takenAt: r.takenAt, tz: r.tz,
     user: shapeUser(r),
-    place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, kind: r.kind, mark: r.mark, story: storyOf(r.placeKey) },
+    place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, kind: r.kind, mark: r.mark, ...tale(r.placeKey) },
     likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved,
   });
   const ownerOf = (postId) => q('SELECT user_id FROM posts WHERE id = ?').get(postId).user_id;
@@ -499,13 +502,13 @@ export function createApp({ dataDir, recognizer = recognize }) {
       // Gezilecek yerler önce, ulaşım ve tesisler sonda
       const dull = (l) => ['ucak', 'tren', 'stadyum', 'baraj'].includes(l.mark);
       const all = [...landmarks, ...known].filter((l) => l.city === query.get('city')).sort((a, b) => dull(a) - dull(b));
-      return { total: all.length, places: all.slice(0, 15).map(({ key, name, district, city, lat, lng, mark }) => ({ name, district, city, lat, lng, mark, story: storyOf(key) })) };
+      return { total: all.length, places: all.slice(0, 15).map(({ key, name, district, city, lat, lng, mark }) => ({ name, district, city, lat, lng, mark, ...tale(key) })) };
     }],
     ['GET', '/api/routes', ({ me }) => { const v = visitsOf(me.id); return tours.map((t) => progress(t, v)); }],
     ['GET', '/api/routes/:name', ({ me, params }) => {
       const tour = tours.find((t) => t.slug === params.name) ?? fail(404, 'Böyle bir rota yok.');
       const v = visitsOf(me.id);
-      return { ...progress(tour, v), stops: tour.stops.map((s) => ({ name: s.name, district: s.district, city: s.city, lat: s.lat, lng: s.lng, story: storyOf(s.key), at: v.get(s.key)?.at ?? null, tz: v.get(s.key)?.tz ?? null })) };
+      return { ...progress(tour, v), stops: tour.stops.map((s) => ({ name: s.name, district: s.district, city: s.city, lat: s.lat, lng: s.lng, ...tale(s.key), at: v.get(s.key)?.at ?? null, tz: v.get(s.key)?.tz ?? null })) };
     }],
     ['GET', '/api/places', ({ me, query }) => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, pl.mark, COUNT(*) AS posts,
         (SELECT '/photos/' || photo FROM posts x WHERE place_id = pl.id AND ${visible('x.user_id')} ORDER BY id DESC LIMIT 1) AS cover
@@ -522,7 +525,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
       // Engellenen biri ilk basansa yerine başkası yazılmaz, satır gösterilmez.
       const f = p.kind === 'area' ? null : q(`SELECT u.username, u.name, u.avatar, p.taken_at AS at, p.tz, ${visible('u.id')} AS ok
         FROM posts p JOIN users u ON u.id = p.user_id WHERE p.place_id = :id ORDER BY p.id LIMIT 1`).get({ me: me.id, id: params.id });
-      return { ...rest, story: storyOf(key), first: f?.ok ? { user: shapeUser(f), at: f.at, tz: f.tz } : null };
+      return { ...rest, ...tale(key), first: f?.ok ? { user: shapeUser(f), at: f.at, tz: f.tz } : null };
     }],
   ].map(([method, pattern, handler, open]) => ({
     method, handler, open,

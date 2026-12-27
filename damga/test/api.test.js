@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 process.env.GEOCODER_URL = ''; // testler dış servise bağlanmaz
 const { createApp } = await import('../server.js');
 const { landmarks } = await import('../landmarks.js');
-const { storyOf } = await import('../stories.js');
+const { tale } = await import('../stories.js');
 const { provinces } = await import('../public/provinces.js');
 const { recap, recapYears } = await import('../public/recap.js');
 const { routes } = await import('../routes.js');
@@ -212,10 +212,10 @@ test('her ünlü yerin hikâyesi ve haritada ili var', () => {
   const names = new Set(provinces.map(([name]) => name));
   assert.equal(names.size, 81);
   for (const l of landmarks) {
-    assert.ok(storyOf(l.key), l.name);
+    assert.ok(tale(l.key).story, l.name);
     assert.ok(names.has(l.city), l.city);
   }
-  assert.equal(storyOf('osm:way:5'), null);
+  assert.equal(tale('osm:way:5').story, null);
   assert.equal(new Set(landmarks.map((l) => l.key)).size, landmarks.length);
   assert.deepEqual([...names].filter((n) => !landmarks.some((l) => l.city === n)), []); // her ilden en az bir yer
 });
@@ -331,6 +331,12 @@ test('bilinen yerler listesi tutarlı ve her birinin damgası var', async () => 
   for (const k of known) {
     assert.ok(k.name && cities.has(k.city) && k.radius > 0 && k.lat > 35 && k.lat < 43 && k.lng > 25 && k.lng < 45, JSON.stringify(k));
     assert.ok(GLYPHS[k.mark] && SHAPES[markOf(k).shape], k.name);
+  }
+  const { tale } = await import('../stories.js');
+  for (const k of [...landmarks, ...known]) {
+    const { story, source } = tale(k.key);
+    assert.ok(story?.length >= 35 && story.length < 600, k.name);
+    assert.equal(!!source, k.key.startsWith('wiki:'), k.name); // Vikipedi metni kaynaksız gösterilmez
   }
   assert.equal(provinces.length, 81);
   assert.equal(nearbyLandmarks({ lat: 41.1034, lng: 28.991 })[0].name, 'Rams Park');

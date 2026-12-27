@@ -4,7 +4,7 @@ import { landmarks } from './landmarks.js';
 import { known } from './known.js';
 import { routes, progress, completed } from './routes.js';
 import { recap, recapYears } from './recap.js';
-import { storyOf } from './stories.js';
+import { tale, addStories } from './stories.js';
 import { seed } from './seed.js';
 
 export const demo = true;
@@ -36,7 +36,7 @@ const findUser = (n) => (D.users[n] && !blocked(n) ? n : fail('Böyle bir kullan
 const visible = () => D.posts.filter((p) => !blocked(p.user));
 const findPost = (id) => visible().find((p) => p.id === id) ?? fail('Bu damga bulunamadı.');
 const commentsOf = (id) => D.comments.filter((c) => c.post === id && !blocked(c.user));
-const shape = (p) => ({ id: p.id, photo: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], story: storyOf(p.place) },
+const shape = (p) => ({ id: p.id, photo: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], ...tale(p.place) },
   likes: p.likes, liked: !!p.liked, saved: !!p.saved, comments: commentsOf(p.id).length });
 
 function placeFor(b) {
@@ -57,7 +57,7 @@ function placeFor(b) {
 function placeStats(q) {
   return Object.entries(D.places).map(([key, p]) => {
     const ps = visible().filter((x) => x.place === key);
-    return { ...p, story: storyOf(key), posts: ps.length, cover: ps[0]?.photo, visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
+    return { ...p, ...tale(key), posts: ps.length, cover: ps[0]?.photo, visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
   }).filter((p) => p.posts && tr(`${p.name} ${p.city}`).includes(tr(q))).sort((a, b) => b.posts - a.posts);
 }
 function profile(n) {
@@ -178,12 +178,12 @@ const ROUTES = {
   'GET /landmarks': (_, __, q) => {
     const dull = (l) => ['ucak', 'tren', 'stadyum', 'baraj'].includes(l.mark);
     const list = all.filter((l) => l.city === q.get('city')).sort((a, b) => dull(a) - dull(b));
-    return { total: list.length, places: list.slice(0, 15).map((l) => ({ ...l, story: storyOf(l.key) })) };
+    return { total: list.length, places: list.slice(0, 15).map((l) => ({ ...l, ...tale(l.key) })) };
   },
   'GET /routes': () => { const v = visitsOf(D.me); return routes.map((t) => progress(t, v)); },
   'GET /routes/:': (slug) => {
     const t = routes.find((x) => x.slug === slug) ?? fail('Böyle bir rota yok.'); const v = visitsOf(D.me);
-    return { ...progress(t, v), stops: t.stops.map((s) => ({ ...s, story: storyOf(s.key), at: v.get(s.key)?.at ?? null, tz: v.get(s.key)?.tz ?? null })) };
+    return { ...progress(t, v), stops: t.stops.map((s) => ({ ...s, ...tale(s.key), at: v.get(s.key)?.at ?? null, tz: v.get(s.key)?.tz ?? null })) };
   },
   // Yalnızca deneme sürümünde: davet edilen biri katılmış gibi yapar.
   'POST /demo-invite': () => {
@@ -202,12 +202,15 @@ const ROUTES = {
   },
 };
 
+// Tanıtım metinleri büyük: açılışı bekletmeden iner, yalnızca gösterileceği yerde beklenir.
+const stories = import('./wiki-stories.js').then((m) => addStories(m.texts)).catch(() => {});
 export async function api(method, url, body = {}) {
   const [path, qs] = url.split('?');
   const parts = path.split('/'); // ['', 'posts', '12', 'like']
   let key = `${method} ${path}`; let arg;
   if (!ROUTES[key]) { arg = parts[2]; parts[2] = ':'; key = `${method} ${parts.join('/')}`; }
   if (!ROUTES[key]) fail('Bulunamadı.');
+  if (['POST /posts', 'GET /posts/:', 'GET /places/:', 'GET /landmarks', 'GET /routes/:'].includes(key)) await stories;
   const out = structuredClone(ROUTES[key](arg, body, new URLSearchParams(qs)));
   if (method !== 'GET') save();
   return out;

@@ -105,4 +105,12 @@ const stories = {
   'camlik': '1958’de ilan edilen Türkiye’nin ilk milli parkı. Bozkırın ortasında kalan yaşlı karaçamlar, bölgenin eski ormanlarından bir hatıra.',
   'gokgol': 'Üç kilometreyi aşan uzunluğuyla Türkiye’nin büyük mağaralarından. İçinden bir yeraltı deresi akar; ilk bölümü yürüyüş yollarıyla gezilir.',
 };
-export const storyOf = (placeKey) => stories[placeKey?.replace('landmark:', '')] ?? null;
+// Diğer bilinen yerlerin metinleri (wiki-stories.js) büyük olduğu için dışarıdan eklenir.
+const extra = new Map();
+export const addStories = (texts) => { for (const [key, text] of texts) extra.set(key, text); };
+/** Yerin tanıtımı ve varsa kaynağı: { story, source } */
+export function tale(placeKey) {
+  const wiki = extra.get(placeKey);
+  return { story: wiki ?? stories[placeKey?.replace('landmark:', '')] ?? null,
+    source: wiki ? `https://www.wikidata.org/wiki/Special:GoToLinkedPage/trwiki/${placeKey.slice(5)}` : null };
+}
