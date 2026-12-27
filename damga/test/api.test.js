@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 process.env.GEOCODER_URL = ''; // testler dış servise bağlanmaz
 const { createApp } = await import('../server.js');
+const { backup } = await import('../backup.js');
 const { landmarks } = await import('../landmarks.js');
 const { tale } = await import('../stories.js');
 const { provinces } = await import('../public/provinces.js');
@@ -28,7 +29,7 @@ async function start(t, options = {}) {
     server.close(() => { fs.rmSync(dataDir, { recursive: true }); r(); });
   }));
   const origin = `http://localhost:${server.address().port}`;
-  start.dataDir = dataDir;
+  start.dataDir = dataDir; start.origin = origin;
   return (cookie = '') => {
     const call = async (method, url, body) => {
       const res = await fetch(origin + url, { method, headers: { cookie, 'content-type': 'application/json' },
@@ -37,6 +38,7 @@ async function start(t, options = {}) {
       if (set) cookie = set.split(';')[0];
       return { status: res.status, body: await res.json().catch(() => null) };
     };
+    call.cookie = () => cookie;
     return call;
   };
 }
@@ -199,7 +201,7 @@ test('profil düzenleme, şikâyet ve hesap silme', async (t) => {
   assert.match(me.avatar, /^\/photos\//);
   assert.equal((await can('GET', `/api/users?q=${encodeURIComponent('IŞIK')}`)).body[0].username, 'ayse');
   const post = (await ayse('POST', '/api/posts', base)).body;
-  assert.equal((await can('GET', `/api/places?q=${encodeURIComponent('kız')}`)).body.length, 1);
+  assert.equal((await can('GET', `/api/places?q=${encodeURIComponent('kiz kulesi')}`)).body[0].posts, 1);
   assert.equal((await can('POST', '/api/reports', { kind: 'post', id: post.id, reason: 'spam' })).status, 200);
   assert.equal((await can('POST', '/api/reports', { kind: 'user', id: 'ayse', reason: 'x' })).status, 400);
   assert.equal((await ayse('DELETE', '/api/me', { password: 'yanlis-sifre' })).status, 403);
@@ -228,7 +230,7 @@ test('hikâye, gezilen iller ve geçen yıl bugün', async (t) => {
   assert.match(post.place.story, /yılan/);
   const place = (await ayse('GET', `/api/places/${post.place.id}`)).body;
   assert.equal(place.story, post.place.story);
-  assert.equal(place.key, undefined);
+  assert.equal(place.key, 'landmark:kiz-kulesi');
   assert.deepEqual((await can('GET', '/api/users/ayse')).body.provinces, ['İstanbul']);
 
   const url = '/api/memories?tz=Europe/Istanbul';
@@ -408,6 +410,7 @@ test('şifre yenileme: tek kullanımlık bağlantı, eski oturumlar kapanır, he
   const mails = [];
   const client = await start(t, { publicUrl: 'https://damga.test', mailer: async (m) => { mails.push(m); } });
   const ayse = await signup(client, 'ayse');
+  mails.length = 0; // doğrulama postası
   const anon = client();
   const known = await anon('POST', '/api/forgot', { who: 'ayse@ornek.test' });
   assert.deepEqual(await anon('POST', '/api/forgot', { who: 'kimse@ornek.test' }), known);
@@ -472,4 +475,159 @@ test('açıklama düzenlenir, birlikte gidilenler eklenir ve kişi kendini çık
   await can('PUT', '/api/users/eve/block');
   assert.deepEqual((await can('GET', url)).body.people, []);
   assert.equal((await ayse('PATCH', url, { people: ['ayse'] })).status, 400);
+});
+
+const JPEG = Buffer.from(PHOTO.split(',')[1], 'base64');
+const small = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(120)]).toString('base64')}`;
+const raw = (url, headers = {}) => fetch(start.origin + url, { headers });
+
+test('arama bilinen bütün yerleri ve Türkçe harf farkını kapsar, süzgeçler çalışır', async (t) => {
+  const client = await start(t); const ayse = await signup(client, 'ayse');
+  await ayse('POST', '/api/posts', base);
+  const find = async (o) => (await ayse('GET', `/api/places?${new URLSearchParams(o)}`)).body;
+  assert.equal((await find({}))[0].name, 'Kız Kulesi');
+  const [first] = await find({ q: 'KIZ kulesi' });
+  assert.deepEqual([first.name, first.posts], ['Kız Kulesi', 1]);
+  const [tomb] = await find({ q: 'anitkabir' });
+  assert.deepEqual([tomb.name, tomb.id, tomb.posts], ['Anıtkabir', null, 0]);
+  const castles = await find({ city: 'Van', type: 'kale' });
+  assert.ok(castles.length > 1 && castles.every((p) => p.city === 'Van'));
+  assert.equal((await find({ q: 'anitkabir', type: 'cami' })).length, 0);
+  const page = (await ayse('GET', `/api/known/${tomb.key}`)).body;
+  assert.equal(page.wished, false); assert.ok(page.lat && page.story);
+  assert.equal((await ayse('GET', '/api/known/landmark:yok')).status, 404);
+});
+
+test('gidilecekler: eklenir, damga basınca listeden çıkar', async (t) => {
+  const client = await start(t); const ayse = await signup(client, 'ayse');
+  for (const key of ['landmark:kiz-kulesi', 'landmark:anitkabir']) assert.equal((await ayse('PUT', '/api/wishes', { key })).status, 200);
+  assert.equal((await ayse('PUT', '/api/wishes', { key: 'landmark:yok' })).status, 404);
+  assert.deepEqual((await ayse('GET', '/api/wishes')).body.map((w) => w.name).sort(), ['Anıtkabir', 'Kız Kulesi']);
+  await ayse('POST', '/api/posts', base);
+  assert.deepEqual((await ayse('GET', '/api/wishes')).body.map((w) => w.name), ['Anıtkabir']);
+  await ayse('DELETE', '/api/wishes', { key: 'landmark:anitkabir' });
+  assert.equal((await ayse('GET', '/api/wishes')).body.length, 0);
+});
+
+test('herkese açık bağlantıyı yalnızca sahibi açar ve kapatır; önizleme etiketleri kaçışlanır', async (t) => {
+  const client = await start(t, { publicUrl: 'https://damga.test' }); const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const { body: post } = await ayse('POST', '/api/posts', { ...base, note: '"><script>x</script>' });
+  assert.equal((await raw(post.photo)).status, 401);
+  assert.equal((await can('POST', `/api/posts/${post.id}/share`)).status, 404);
+  const { url } = (await ayse('POST', `/api/posts/${post.id}/share`)).body;
+  assert.equal((await ayse('POST', `/api/posts/${post.id}/share`)).body.url, url);
+  const html = await (await raw(url)).text();
+  assert.ok(html.includes('content="Kız Kulesi, İstanbul"') && html.includes(`content="https://damga.test${url}.jpg"`));
+  assert.ok(!html.includes('<script>x'));
+  assert.deepEqual(Buffer.from(await (await raw(`${url}.jpg`)).arrayBuffer()), JPEG);
+  const open = (await client()('GET', `/api/share/${url.slice(3)}`)).body;
+  assert.deepEqual([open.place.name, open.user.username, 'lat' in open.place], ['Kız Kulesi', 'ayse', false]);
+  assert.equal((await can('GET', `/api/posts/${post.id}`)).body.shared, false);
+  await ayse('DELETE', `/api/posts/${post.id}/share`);
+  assert.equal((await raw(`${url}.jpg`)).status, 404);
+  assert.equal((await client()('GET', `/api/share/${url.slice(3)}`)).status, 404);
+  assert.ok(!(await (await raw(url)).text()).includes('Kız Kulesi'));
+});
+
+test('beğeniler tek bildirimde toplanır', async (t) => {
+  const client = await start(t); const ayse = await signup(client, 'ayse');
+  const { body: post } = await ayse('POST', '/api/posts', base);
+  for (const n of ['can', 'mert', 'elif']) { const u = await signup(client, n); await u('PUT', `/api/posts/${post.id}/like`); if (n === 'elif') await u('POST', `/api/posts/${post.id}/comments`, { body: 'Güzel' }); }
+  assert.deepEqual((await ayse('GET', '/api/notifications')).body.map((n) => [n.kind, n.user.username, n.others]), [['comment', 'elif', 0], ['like', 'elif', 2]]);
+});
+
+test('şikâyetleri yalnızca yönetici görür ve sonuçlandırır', async (t) => {
+  const client = await start(t); const [ayse, can, sef] = [await signup(client, 'ayse'), await signup(client, 'can'), await signup(client, 'sef')];
+  const { body: post } = await ayse('POST', '/api/posts', { ...base, thumb: small });
+  await can('POST', '/api/reports', { kind: 'post', id: post.id, reason: 'uygunsuz' });
+  await can('POST', '/api/reports', { kind: 'user', id: 'sef', reason: 'uygunsuz' });
+  assert.equal((await can('GET', '/api/reports')).status, 404);
+  assert.equal((await can('POST', '/api/reports/1', { action: 'sil' })).status, 404);
+  const db = new DatabaseSync(path.join(start.dataDir, 'damga.db')); db.exec("UPDATE users SET admin = 1 WHERE username = 'sef'"); db.close();
+  const list = (await sef('GET', '/api/reports')).body;
+  const [onPost, onUser] = ['post', 'user'].map((k) => list.find((r) => r.kind === k));
+  assert.deepEqual([onPost.username, onPost.count, onPost.photo], ['ayse', 1, post.photo]);
+  assert.equal((await sef('POST', `/api/reports/${onUser.id}`, { action: 'sil' })).status, 403);
+  assert.equal((await sef('POST', `/api/reports/${onPost.id}`, { action: 'baska' })).status, 400);
+  assert.equal((await sef('POST', `/api/reports/${onPost.id}`, { action: 'sil' })).status, 200);
+  assert.equal((await ayse('GET', `/api/posts/${post.id}`)).status, 404);
+  assert.deepEqual(fs.readdirSync(path.join(start.dataDir, 'photos')), []);
+  await sef('POST', `/api/reports/${onUser.id}`, { action: 'kapat' });
+  assert.equal((await sef('GET', '/api/reports')).body.length, 0);
+});
+
+test('kayıt sınırı ve e-posta doğrulama', async (t) => {
+  const mails = [];
+  const client = await start(t, { publicUrl: 'https://damga.test', mailer: async (m) => { mails.push(m); } });
+  const ayse = await signup(client, 'ayse');
+  assert.equal((await ayse('GET', '/api/me')).body.unverified, true);
+  assert.equal((await ayse('POST', '/api/posts', base)).status, 200); // ilk gün serbest
+  const db = new DatabaseSync(path.join(start.dataDir, 'damga.db')); db.exec('UPDATE users SET email_at = 1'); db.close();
+  assert.equal((await ayse('POST', '/api/posts', base)).status, 403);
+  await ayse('POST', '/api/me/verify');
+  const [old, token] = mails.map((m) => /\/onay\/([\w-]+)/.exec(m.text)[1]);
+  assert.equal((await client()('POST', '/api/verify', { token: old })).status, 410);
+  assert.equal((await client()('POST', '/api/verify', { token })).status, 200);
+  assert.equal((await ayse('GET', '/api/me')).body.unverified, false);
+  assert.equal((await ayse('POST', '/api/posts', base)).status, 200);
+  for (let i = 0; i < 19; i++) await signup(client, `kisi${i}`);
+  const more = { username: 'fazla', password: 'gizli-sifre', email: 'f@ornek.test', terms: true };
+  assert.equal((await client()('POST', '/api/register', more)).status, 429);
+});
+
+test('şifre ve kullanıcı adı değişir; eski ad hemen başkasına geçmez', async (t) => {
+  const client = await start(t); const ayse = await signup(client, 'ayse'); const other = client();
+  await other('POST', '/api/login', { username: 'ayse', password: 'gizli-sifre' });
+  assert.equal((await ayse('POST', '/api/me/password', { password: 'yanlis', next: 'yeni-sifre-1' })).status, 403);
+  assert.equal((await ayse('POST', '/api/me/password', { password: 'gizli-sifre', next: 'yeni-sifre-1' })).status, 200);
+  assert.equal((await ayse('GET', '/api/me')).status, 200);
+  assert.equal((await other('GET', '/api/me')).status, 401);
+  await signup(client, 'can');
+  assert.equal((await ayse('POST', '/api/me/username', { username: 'can' })).status, 409);
+  assert.equal((await ayse('POST', '/api/me/username', { username: 'Ayse_Gezer' })).body.username, 'ayse_gezer');
+  assert.equal((await ayse('POST', '/api/me/username', { username: 'ayse3' })).status, 429);
+  assert.equal((await client()('POST', '/api/register', { username: 'ayse', password: 'gizli-sifre', email: 'a@ornek.test', terms: true })).status, 409);
+  assert.equal((await client()('POST', '/api/login', { username: 'ayse_gezer', password: 'yeni-sifre-1' })).status, 200);
+});
+
+test('verilerim ZIP olarak iner ve yalnızca kendi verim vardır', async (t) => {
+  const client = await start(t); const ayse = await signup(client, 'ayse'); const can = await signup(client, 'can');
+  const { body: post } = await ayse('POST', '/api/posts', { ...base, note: 'Benim' }); await can('POST', '/api/posts', { ...base, note: 'Onun' });
+  const res = await raw('/api/me/export', { cookie: ayse.cookie() });
+  assert.equal(res.headers.get('content-type'), 'application/zip');
+  const file = path.join(start.dataDir, 'x.zip'); fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  const zip = fs.readFileSync(file).toString('latin1');
+  assert.ok(zip.includes(`fotograflar/${post.photo.split('/').pop()}`) && zip.includes('Benim') && !zip.includes('Onun') && !zip.includes('scrypt'));
+  const end = zip.lastIndexOf('PK\x05\x06'); const at = fs.readFileSync(file).readUInt32LE(end + 16);
+  assert.equal(zip.slice(at, at + 4), 'PK\x01\x02');
+  assert.equal((await raw('/api/me/export')).status, 401);
+});
+
+test('küçük fotoğraf, sıkıştırma ve önbellek', async (t) => {
+  const client = await start(t); const ayse = await signup(client, 'ayse'); const h = { cookie: ayse.cookie() };
+  const { body: a } = await ayse('POST', '/api/posts', { ...base, thumb: small }); const { body: b } = await ayse('POST', '/api/posts', base);
+  const size = async (u) => (await (await raw(u, h)).arrayBuffer()).byteLength;
+  assert.ok(await size(a.thumb) < await size(a.photo));
+  assert.equal(await size(b.thumb), await size(b.photo)); // eski kayıtlarda büyüğü gelir
+  assert.equal((await raw(a.thumb)).status, 401);
+  assert.equal((await ayse('POST', '/api/posts', { ...base, thumb: 'x' })).status, 400);
+  const js = await raw('/app.js', { 'accept-encoding': 'gzip' });
+  assert.equal(js.headers.get('content-encoding'), 'gzip');
+  assert.equal((await raw('/app.js', { 'if-none-match': js.headers.get('etag') })).status, 304);
+  await ayse('DELETE', `/api/posts/${a.id}`);
+  assert.equal(fs.readdirSync(path.join(start.dataDir, 'photos')).length, 1);
+});
+
+test('yedek veritabanını ve fotoğrafları kopyalar, silineni 30 gün saklar', async (t) => {
+  const client = await start(t); const ayse = await signup(client, 'ayse'); const { body: post } = await ayse('POST', '/api/posts', base);
+  const { dataDir } = start; const backupDir = path.join(dataDir, 'yedek'); const now = Date.now(); const photo = post.photo.split('/').pop();
+  const db = new DatabaseSync(path.join(dataDir, 'damga.db')); t.after(() => db.close());
+  const run = (days) => backup({ db, dataDir, backupDir, now: now + days * 864e5 });
+  const copy = new DatabaseSync(run(0)); assert.equal(copy.prepare('SELECT COUNT(*) AS n FROM posts').get().n, 1); copy.close();
+  assert.ok(fs.existsSync(path.join(backupDir, 'fotograflar', photo)));
+  await ayse('DELETE', `/api/posts/${post.id}`);
+  run(1); assert.ok(fs.existsSync(path.join(backupDir, 'silinenler', photo)));
+  run(32); assert.ok(!fs.existsSync(path.join(backupDir, 'silinenler', photo)));
+  for (let i = 33; i < 42; i++) run(i);
+  assert.equal(fs.readdirSync(path.join(backupDir, 'veritabani')).length, 7);
 });

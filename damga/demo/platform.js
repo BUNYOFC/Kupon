@@ -6,9 +6,10 @@ import { routes, progress, completed } from './routes.js';
 import { recap, recapYears } from './recap.js';
 import { tale, addStories } from './stories.js';
 import { seed } from './seed.js';
+import { fold, placeFilter, byName } from './atlas.js';
 
 export const demo = true;
-const KEY = 'damga-deneme-7';
+const KEY = 'damga-deneme-8';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
@@ -24,7 +25,7 @@ const UNKNOWN = { key: 'mahalle:ornek', name: 'Caferağa Mahallesi', mark: 'pin'
 const near = (point) => (point.lat < 1 ? [UNKNOWN] : all).map((l) => ({ ...l, landmark: !l.hood, distance: l.hood ? null : Math.round(distance(point, l)) }))
   .filter((l) => l.hood || l.distance <= l.radius).sort((a, b) => a.distance / a.radius - b.distance / b.radius).slice(0, 6);
 
-const fail = (m) => { throw new Error(m); };
+const fail = (m) => { throw Object.assign(new Error(m), { status: /bulunamadı|yok\.$/.test(m) ? 404 : 400 }); };
 const tr = (s) => (s ?? '').toLocaleLowerCase('tr');
 const where = (p) => [p.district, p.city].filter(Boolean).join(', ');
 const user = (n) => ({ username: n, name: D.users[n].name, avatar: D.users[n].avatar ?? null });
@@ -36,7 +37,7 @@ const findUser = (n) => (D.users[n] && !blocked(n) ? n : fail('Böyle bir kullan
 const visible = () => D.posts.filter((p) => !blocked(p.user));
 const findPost = (id) => visible().find((p) => p.id === id) ?? fail('Bu damga bulunamadı.');
 const commentsOf = (id) => D.comments.filter((c) => c.post === id && !blocked(c.user));
-const shape = (p) => ({ id: p.id, photo: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], ...tale(p.place) }, edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
+const shape = (p) => ({ id: p.id, photo: p.photo, thumb: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], ...tale(p.place) }, edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
   likes: p.likes, liked: !!p.liked, saved: !!p.saved, comments: commentsOf(p.id).length });
 
 function placeFor(b) {
@@ -54,11 +55,15 @@ function placeFor(b) {
   D.places[key] ??= { id: ++D.next, name, district, city, kind: 'custom' };
   return key;
 }
+function byKey(key) {
+  const l = all.find((x) => x.key === key); const p = placeStats({}).find((x) => x.key === key);
+  return p ?? (l && { id: null, key, name: l.name, district: l.district, city: l.city, mark: l.mark, kind: 'landmark', lat: l.lat, lng: l.lng });
+}
 function placeStats(q) {
   return Object.entries(D.places).map(([key, p]) => {
-    const ps = visible().filter((x) => x.place === key);
-    return { ...p, ...tale(key), posts: ps.length, cover: ps[0]?.photo, visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
-  }).filter((p) => p.posts && tr(`${p.name} ${p.city}`).includes(tr(q))).sort((a, b) => b.posts - a.posts);
+    const ps = visible().filter((x) => x.place === key); const l = all.find((x) => x.key === key);
+    return { ...p, ...tale(key), key, lat: l?.lat ?? null, lng: l?.lng ?? null, wished: D.wishes.includes(key), posts: ps.length, cover: ps[0]?.photo, visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
+  }).filter((p) => p.posts && placeFilter(q)(p)).sort((a, b) => b.posts - a.posts);
 }
 function profile(n) {
   const ps = D.posts.filter((p) => p.user === n);
@@ -138,6 +143,7 @@ const ROUTES = {
     const first = !p.place.startsWith('area:') && !D.posts.some((x) => x.place === p.place);
     const had = new Set(completed(visitsOf(D.me)).map((t) => t.slug));
     D.posts.unshift(p);
+    D.wishes = D.wishes.filter((k) => k !== p.place);
     return { ...shape(p), first, completed: completed(visitsOf(D.me)).filter((t) => !had.has(t.slug)) };
   },
   'GET /recap': () => recapYears(recapRows()),
@@ -169,8 +175,8 @@ const ROUTES = {
   'POST /forgot': () => ({}),
   'POST /reset': () => ({}),
   'GET /users': (_, __, q) => {
-    const s = tr(q.get('q').replace(/^@/, ''));
-    return Object.keys(D.users).filter((n) => !blocked(n) && (n.includes(s) || tr(D.users[n].name).includes(s))).map(listed);
+    const s = fold(q.get('q').replace(/^@/, ''));
+    return Object.keys(D.users).filter((n) => !blocked(n) && (n.includes(s) || fold(D.users[n].name).includes(s))).map(listed);
   },
   'GET /week': () => {
     const rank = (n) => (n === D.me ? 0 : follows(D.me, n) ? 1 : 2);
@@ -205,9 +211,19 @@ const ROUTES = {
     D.notes.unshift({ id: ++D.next, kind: 'invite', user: 'yeni_arkadas', createdAt: Date.now() });
     return {};
   },
-  'GET /places': (_, __, q) => placeStats(q.get('q') ?? ''),
+  'GET /places': (_, __, qs) => {
+    const f = { q: qs.get('q') ?? '', city: qs.get('city') ?? '', type: qs.get('type') ?? '' };
+    const stamped = placeStats(f).sort(byName(f.q)).slice(0, 20);
+    if (!f.q && !f.city && !f.type) return stamped;
+    const seen = new Set(stamped.map((p) => p.key));
+    return [...stamped, ...all.filter((l) => !seen.has(l.key) && placeFilter(f)(l)).sort(byName(f.q)).slice(0, 40 - stamped.length).map((l) => ({ ...l, id: null, kind: 'landmark', posts: 0, cover: null }))];
+  },
+  'GET /known/:': (key) => ({ ...(byKey(key) ?? fail('Bu mekan bulunamadı.')), ...tale(key), posts: 0, visitors: 0, visited: false, first: null, wished: D.wishes.includes(key) }),
+  'GET /wishes': () => D.wishes.map(byKey).filter(Boolean),
+  'PUT /wishes': (_, b) => { if (!D.wishes.includes(b.key)) D.wishes.unshift(b.key); return {}; },
+  'DELETE /wishes': (_, b) => { D.wishes = D.wishes.filter((k) => k !== b.key); return {}; },
   'GET /places/:': (id) => {
-    const p = placeStats('').find((x) => x.id === +id);
+    const p = placeStats({}).find((x) => x.id === +id);
     if (!p) return { ...Object.values(D.places).find((x) => x.id === +id), posts: 0, visitors: 0 };
     const f = D.posts.filter((x) => D.places[x.place].id === +id).reduce((a, b) => (b.takenAt < a.takenAt ? b : a));
     return { ...p, first: p.kind === 'area' || blocked(f.user) ? null : { user: user(f.user), at: f.takenAt, tz: f.tz } };
@@ -222,7 +238,7 @@ export async function api(method, url, body = {}) {
   let key = `${method} ${path}`; let arg;
   if (!ROUTES[key]) { arg = parts[2]; parts[2] = ':'; key = `${method} ${parts.join('/')}`; }
   if (!ROUTES[key]) fail('Bulunamadı.');
-  if (['POST /posts', 'GET /posts/:', 'GET /places/:', 'GET /landmarks', 'GET /routes/:'].includes(key)) await stories;
+  if (['POST /posts', 'GET /posts/:', 'GET /places/:', 'GET /landmarks', 'GET /routes/:', 'GET /known/:'].includes(key)) await stories;
   const out = structuredClone(ROUTES[key](arg, body, new URLSearchParams(qs)));
   if (method !== 'GET') save();
   return out;

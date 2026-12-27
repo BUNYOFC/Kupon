@@ -11,7 +11,7 @@ export function seed(landmarks) {
   const post = (id, u, place, photo, takenAt, likes, note, people = []) => ({ id, people, user: u, place: places[place] ? place : `landmark:${place}`, photo: `img/${photo}.jpg`, note, takenAt, tz: 'Europe/Istanbul', likes, credit: 'Unsplash' });
   const comment = (id, p, u, createdAt, body, likes = 0, parentId = null) => ({ id, post: p, user: u, createdAt, body, likes, parentId });
   return {
-    me: null, next: 1000, seen: 0, blocks: [], notes: [], places,
+    me: null, next: 1000, seen: 0, blocks: [], wishes: ['landmark:anitkabir', 'landmark:efes'], notes: [], places,
     users: {
       elif_geziyor: user('Elif Aydın', 'Hafta sonları yoldayım. Sıradaki durak: Mardin', 'av-elif', 210),
       mert34: user('Mert Koç', 'İstanbul’u yürüyerek geziyorum', 'av-mert', 160),

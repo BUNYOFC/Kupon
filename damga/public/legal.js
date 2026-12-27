@@ -13,7 +13,7 @@ export const LEGAL = {
     ['Hangi verileri işliyoruz?', [
       'Hesap: kullanıcı adı, e-posta, şifrenin geri çevrilemeyen özeti; istersen ad, profil fotoğrafı ve hakkında yazısı.',
       'Paylaşımlar: fotoğraf, açıklama, mekanın adı, ilçesi ve ili, çekim tarihi ve saati, birlikte gittiğin kişiler.',
-      'Etkileşimler: takip, beğeni, yorum, kaydetme, engelleme ve şikâyetler.',
+      'Etkileşimler: takip, beğeni, yorum, kaydetme, gidilecekler listesi, engelleme ve şikâyetler.',
       'Konum: fotoğraf çekerken, yalnızca mekanı bulmak için. Koordinatların kaydedilmez; paylaştığın mekanın adı kaydedilir.',
       'Teknik veriler: oturum çerezi, bildirimlere izin verirsen cihazının bildirim adresi, kötüye kullanımı önlemek için kısa süre bellekte tutulan IP adresi.',
     ]],
@@ -25,14 +25,15 @@ export const LEGAL = {
     ]],
     ['Kimlere aktarılır?', [
       'Paylaşımların ve profilin uygulamanın diğer üyelerine görünür.',
+      'Kendi damganı “Paylaş” ile gönderirsen herkese açık bir bağlantı oluşur: bağlantıyı alan herkes, üye olmasa da o fotoğrafı, açıklamasını, mekanını, tarihini ve adını görür. Bağlantıyı damganın menüsünden kapatabilirsin.',
       'Mekan adını bulmak için yaklaşık 10 metreye yuvarlanan koordinat, kimliğin olmadan OpenStreetMap adres servisine (yurt dışı) gönderilir.',
-      'Şifre yenileme e-postası için e-posta adresin e-posta hizmet sağlayıcımıza (yurt dışı) iletilir.',
+      'E-posta doğrulama ve şifre yenileme için e-posta adresin e-posta hizmet sağlayıcımıza (yurt dışı) iletilir.',
       'Bildirimlere izin verdiysen içerik, şifrelenmiş olarak tarayıcının bildirim servisinden (Google, Apple, Mozilla ya da Microsoft; yurt dışı) geçer.',
       'Verilerin barındırma hizmeti aldığımız şirketin sunucularında saklanır. Verilerini satmayız, reklam için kullanmayız.',
     ]],
-    ['Ne kadar saklanır?', 'Verilerin hesabın açık olduğu sürece saklanır. Ayarlar’dan hesabını sildiğinde profilin, fotoğrafların, yorumların ve beğenilerin silinir. Oturumlar 60 gün, şifre yenileme bağlantıları 1 saat geçerlidir. Kanunun saklamamızı zorunlu kıldığı kayıtlar bu sürelerin dışındadır.'],
+    ['Ne kadar saklanır?', 'Verilerin hesabın açık olduğu sürece saklanır. Ayarlar’dan hesabını sildiğinde profilin, fotoğrafların, yorumların ve beğenilerin silinir. Oturumlar 60 gün, şifre yenileme bağlantıları 1 saat, e-posta doğrulama bağlantıları 3 gün geçerlidir. Güvenlik yedeklerinde silinen veritabanı kayıtları en fazla 7, fotoğraflar en fazla 30 gün daha kalır. Kanunun saklamamızı zorunlu kıldığı kayıtlar bu sürelerin dışındadır.'],
     ['Çerezler', 'Yalnızca oturumunu açık tutan zorunlu bir çerez kullanılır. Reklam ya da izleme çerezi yoktur. Tema seçimin gibi tercihler yalnızca kendi cihazında durur.'],
-    ['Hakların', `Kanun’un 11. maddesine göre verilerinin işlenip işlenmediğini öğrenme, bilgi isteme, aktarıldığı kişileri bilme, düzeltilmesini ya da silinmesini isteme, bu işlemlerin aktarılan kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine çıkan sonuca itiraz etme ve zararının giderilmesini isteme hakların vardır. Başvurunu ${mail} adresine gönderebilirsin; en geç 30 gün içinde yanıtlanır. Yanıtı yetersiz bulursan Kişisel Verileri Koruma Kurulu’na şikâyette bulunabilirsin.`],
+    ['Hakların', `Kanun’un 11. maddesine göre verilerinin işlenip işlenmediğini öğrenme, bilgi isteme, aktarıldığı kişileri bilme, düzeltilmesini ya da silinmesini isteme, bu işlemlerin aktarılan kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine çıkan sonuca itiraz etme ve zararının giderilmesini isteme hakların vardır. Verilerinin bir kopyasını Ayarlar’dan indirebilirsin. Başvurunu ${mail} adresine gönderebilirsin; en geç 30 gün içinde yanıtlanır. Yanıtı yetersiz bulursan Kişisel Verileri Koruma Kurulu’na şikâyette bulunabilirsin.`],
   ], [
     'Konumun yalnızca çektiğin yeri bulmak için kullanılır, koordinatların kaydedilmez.',
     'Verilerin satılmaz, reklam için kullanılmaz.',
