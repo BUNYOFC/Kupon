@@ -1,10 +1,11 @@
 // Deneme sürümü: sunucunun yerini tarayıcı belleği tutar, konum elle seçilir.
 // server.js ile aynı adresleri ve aynı yanıt biçimlerini sunar.
 import { landmarks } from './landmarks.js';
+import { storyOf } from './stories.js';
 import { seed } from './seed.js';
 
 export const demo = true;
-const KEY = 'damga-deneme-2';
+const KEY = 'damga-deneme-3';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
@@ -30,7 +31,7 @@ const findUser = (n) => (D.users[n] && !blocked(n) ? n : fail('Böyle bir kullan
 const visible = () => D.posts.filter((p) => !blocked(p.user));
 const findPost = (id) => visible().find((p) => p.id === id) ?? fail('Bu damga bulunamadı.');
 const commentsOf = (id) => D.comments.filter((c) => c.post === id && !blocked(c.user));
-const shape = (p) => ({ id: p.id, photo: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: D.places[p.place],
+const shape = (p) => ({ id: p.id, photo: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], story: storyOf(p.place) },
   likes: p.likes, liked: !!p.liked, saved: !!p.saved, comments: commentsOf(p.id).length });
 
 function placeFor(b) {
@@ -47,7 +48,7 @@ function placeFor(b) {
 function placeStats(q) {
   return Object.entries(D.places).map(([key, p]) => {
     const ps = visible().filter((x) => x.place === key);
-    return { ...p, posts: ps.length, cover: ps[0]?.photo, visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
+    return { ...p, story: storyOf(key), posts: ps.length, cover: ps[0]?.photo, visitors: new Set(ps.map((x) => x.user)).size, visited: ps.some((x) => x.user === D.me) };
   }).filter((p) => p.posts && tr(`${p.name} ${p.city}`).includes(tr(q))).sort((a, b) => b.posts - a.posts);
 }
 function profile(n) {
@@ -62,7 +63,7 @@ function profile(n) {
     ['Simge avcısı', '10 ünlü yer', places.filter((p) => p.kind === 'landmark').length, 10], ['Şehirlerarası', '3 farklı il', cities, 3],
     ['Gece kuşu', '22.00–04.00 arası bir damga', ps.filter((p) => hour(p) >= 22 || hour(p) < 4).length, 1], ['Gün doğumu', '04.00–07.00 arası bir damga', ps.filter((p) => hour(p) >= 4 && hour(p) < 7).length, 1],
   ].map(([name, hint, have, need]) => ({ name, hint, have: Math.min(have, need), need, earned: have >= need }));
-  return { ...listed(n), createdAt: D.users[n].createdAt, places, badges, followsMe: follows(n, D.me),
+  return { ...listed(n), createdAt: D.users[n].createdAt, places, provinces: [...new Set(places.map((p) => p.city))], badges, followsMe: follows(n, D.me),
     stats: { posts: ps.length, places: places.length, cities, followers: D.follows.filter(([, b]) => b === n).length, following: D.follows.filter(([a]) => a === n).length } };
 }
 const setFlag = (id, flag, on) => {
@@ -78,12 +79,21 @@ const ROUTES = {
     if (D.users[n]?.sample) fail('Bu kullanıcı adı alınmış.');
     if (!D.users[n]) {
       D.users[n] = { name: '', bio: '', createdAt: Date.now() };
+      const lastYear = new Date(); lastYear.setFullYear(lastYear.getFullYear() - 1); // hatırlatma denenebilsin
+      D.posts.push({ id: ++D.next, user: n, place: 'landmark:galata-kulesi', photo: 'img/galata.jpg', note: 'Örnek anı: geçen yıl bugün buradaydın.',
+        takenAt: +lastYear, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, likes: 6, credit: 'Unsplash' });
       for (const [i, who] of ['zeynepyolda', 'elif_geziyor'].entries()) { // bildirimler denenebilsin
         D.follows.push([who, n]);
         D.notes.unshift({ id: ++D.next, kind: 'follow', user: who, createdAt: Date.now() + i });
       }
     }
     D.me = n; return mine();
+  },
+  'GET /memories': () => {
+    const day = (t) => new Date(t).toLocaleDateString('en-CA');
+    const today = day(Date.now());
+    return D.posts.filter((p) => p.user === D.me && day(p.takenAt) < today && day(p.takenAt).slice(5) === today.slice(5))
+      .map((p) => ({ years: today.slice(0, 4) - day(p.takenAt).slice(0, 4), post: shape(p) }));
   },
   'POST /logout': () => { D.me = null; return {}; },
   'GET /me': () => mine(),

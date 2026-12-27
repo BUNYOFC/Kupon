@@ -138,6 +138,17 @@ textarea { resize: vertical; display: block; }
 .bar { display: block; height: 5px; border-radius: 3px; background: var(--line); margin-top: 9px; overflow: hidden; } .bar span { display: block; height: 100%; background: var(--red); }
 .notes .fresh { position: relative; }
 .notes .fresh::before { content: ""; position: absolute; left: -11px; width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+.map { padding-top: 16px; }
+.map p { color: var(--soft); } .map p b { font-size: 1.35rem; color: var(--ink); letter-spacing: -.02em; }
+.map svg { display: block; width: 100%; height: auto; margin-top: 6px; }
+.map path { fill: var(--fill); stroke: light-dark(#c3cad1, #3a4550); stroke-width: 1; stroke-linejoin: round; }
+.map .on { fill: var(--red); stroke: var(--bg); cursor: pointer; } .map .on:focus-visible { outline: none; stroke: var(--ink); stroke-width: 4; }
+.memories { padding: 4px 4px 12px 16px; border-bottom: 1px solid var(--line); }
+.memories ul { display: grid; gap: 8px; padding-right: 12px; } .memories li { background: var(--fill); border-radius: 14px; overflow: hidden; }
+.memories img { width: 84px; height: 105px; object-fit: cover; flex: none; } .memories a span span, .memories a b { display: block; }
+.memories a b { color: var(--red); } .memories a .soft { font-size: .8125rem; }
+.story { padding: 14px 16px; border-radius: 14px; background: var(--fill); } .story h2 { margin-bottom: 4px; }
+.told .mark { width: 130px; margin: 4px auto; color: var(--red); }
 .empty { padding: 56px 32px; text-align: center; display: grid; gap: 10px; justify-items: center; }
 .empty > .i { width: 52px; height: 52px; stroke-width: 1.2; color: var(--soft); }
 .empty .btn { margin-top: 8px; }

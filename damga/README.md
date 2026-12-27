@@ -30,6 +30,14 @@ seçer, kendi yazar ya da yalnızca bölgeyi gösterir. Yeni ünlü yer eklemek 
 
 Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, veritabanına yazılmaz.
 
+## Harita, hikâyeler ve anılar
+
+- **Harita:** `public/provinces.js` 81 ilin çizimini içerir (kaynak ve MIT lisansı: `LICENSE-harita.txt`).
+  Damganın ili boyanır; yurt dışındaki damgalar sayıya girmez.
+- **Hikâyeler:** `stories.js` içinde, yalnızca `landmarks.js` listesindeki yerler için. Yeni ünlü yer
+  eklerken hikâyesini de ekle; testler eksik olanı yakalar.
+- **Bir yıl önce bugün:** Önceki yıllarda aynı gün basılan damgalar akışın başında gösterilir.
+
 ## Yayına almadan önce
 
 - Nominatim'in ortak sunucusu saniyede 1 istekle sınırlıdır ve kaynak gösterimi

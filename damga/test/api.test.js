@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 process.env.GEOCODER_URL = ''; // testler dış servise bağlanmaz
 const { createApp } = await import('../server.js');
+const { landmarks } = await import('../landmarks.js');
+const { storyOf } = await import('../stories.js');
+const { provinces } = await import('../public/provinces.js');
 const { nearbyLandmarks, parseGeocode } = await import('../places.js');
 
 const PHOTO = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]).toString('base64')}`;
@@ -21,6 +25,7 @@ async function start(t) {
     server.close(() => { fs.rmSync(dataDir, { recursive: true }); r(); });
   }));
   const origin = `http://localhost:${server.address().port}`;
+  start.dataDir = dataDir;
   return (cookie = '') => {
     const call = async (method, url, body) => {
       const res = await fetch(origin + url, { method, headers: { cookie, 'content-type': 'application/json' },
@@ -190,4 +195,38 @@ test('profil düzenleme, şikâyet ve hesap silme', async (t) => {
   assert.equal((await ayse('GET', '/api/me')).status, 401);
   assert.equal((await can('GET', '/api/users/ayse')).status, 404);
   assert.equal((await can('GET', post.photo)).status, 404);
+});
+
+test('her ünlü yerin hikâyesi ve haritada ili var', () => {
+  const names = new Set(provinces.map(([name]) => name));
+  assert.equal(names.size, 81);
+  for (const l of landmarks) {
+    assert.ok(storyOf(l.key), l.name);
+    assert.ok(names.has(l.city), l.city);
+  }
+  assert.equal(storyOf('osm:way:5'), null);
+});
+
+test('hikâye, gezilen iller ve geçen yıl bugün', async (t) => {
+  const client = await start(t);
+  const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const post = (await ayse('POST', '/api/posts', base)).body;
+  assert.match(post.place.story, /yılan/);
+  const place = (await ayse('GET', `/api/places/${post.place.id}`)).body;
+  assert.equal(place.story, post.place.story);
+  assert.equal(place.key, undefined);
+  assert.deepEqual((await can('GET', '/api/users/ayse')).body.provinces, ['İstanbul']);
+
+  const url = '/api/memories?tz=Europe/Istanbul';
+  assert.equal((await ayse('GET', url)).body.length, 0);
+  const db = new DatabaseSync(path.join(start.dataDir, 'damga.db'));
+  const move = (days) => db.prepare('UPDATE posts SET taken_at = ? WHERE id = ?').run(days, post.id);
+  const past = new Date(); past.setUTCFullYear(past.getUTCFullYear() - 2);
+  const leapDay = past.getUTCMonth() !== new Date().getUTCMonth(); // 29 Şubat
+  move(+past);
+  if (!leapDay) assert.equal((await ayse('GET', url)).body[0].years, 2);
+  assert.equal((await can('GET', url)).body.length, 0);
+  move(+past - 3 * 864e5);
+  assert.equal((await ayse('GET', url)).body.length, 0);
+  db.close();
 });

@@ -5,6 +5,7 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'no
 import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { recognize } from './places.js';
+import { storyOf } from './stories.js';
 
 const scrypt = promisify(scryptCb);
 const PUBLIC = path.join(import.meta.dirname, 'public');
@@ -125,7 +126,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
     (b.user_id = :me AND b.blocked_id = ${col}) OR (b.user_id = ${col} AND b.blocked_id = :me))`;
 
   const POST_SELECT = `SELECT p.id, p.photo, p.note, p.taken_at AS takenAt, p.tz, p.user_id AS userId, u.username, u.name, u.avatar,
-      pl.id AS placeId, pl.name AS placeName, pl.district, pl.city, pl.kind,
+      pl.id AS placeId, pl.key AS placeKey, pl.name AS placeName, pl.district, pl.city, pl.kind,
       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes,
       (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS comments,
       EXISTS (SELECT 1 FROM likes WHERE post_id = p.id AND user_id = :me) AS liked,
@@ -136,7 +137,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
   const shapePost = (r) => ({
     id: r.id, photo: `/photos/${r.photo}`, note: r.note, takenAt: r.takenAt, tz: r.tz,
     user: shapeUser(r),
-    place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, kind: r.kind },
+    place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, kind: r.kind, story: storyOf(r.placeKey) },
     likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved,
   });
   const ownerOf = (postId) => q('SELECT user_id FROM posts WHERE id = ?').get(postId).user_id;
@@ -323,6 +324,15 @@ export function createApp({ dataDir, recognizer = recognize }) {
       const rows = q(`${POST_SELECT} WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT ${PAGE + 1}`).all(args);
       return { posts: rows.slice(0, PAGE).map(shapePost), more: rows.length > PAGE };
     }],
+    // Önceki yıllarda bugün: gün, damganın basıldığı yerin saatine göre karşılaştırılır.
+    ['GET', '/api/memories', ({ me, query }) => {
+      const day = (t, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(t); // YYYY-AA-GG
+      const today = day(Date.now(), readTimeZone(query.get('tz') ?? 'UTC'));
+      return q('SELECT id, taken_at, tz FROM posts WHERE user_id = ? AND taken_at < ? ORDER BY taken_at DESC').all(me.id, Date.now() - 300 * 864e5)
+        .map((p) => ({ id: p.id, day: day(p.taken_at, p.tz) }))
+        .filter((p) => p.day.slice(5) === today.slice(5)).slice(0, 10)
+        .map((p) => ({ years: today.slice(0, 4) - p.day.slice(0, 4), post: getPost(p.id, me) }));
+    }],
     ['GET', '/api/posts/:id', ({ me, params }) => getPost(params.id, me)],
     ['DELETE', '/api/posts/:id', async ({ me, params }) => {
       const p = q('SELECT photo FROM posts WHERE id = ? AND user_id = ?').get(params.id, me.id) ?? fail(404, 'Bu damga bulunamadı.');
@@ -397,7 +407,9 @@ export function createApp({ dataDir, recognizer = recognize }) {
       const { stats, badges: list } = badges(u.id);
       const places = q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, COUNT(*) AS posts, MIN(p.taken_at) AS firstAt, p.tz
         FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = ? GROUP BY pl.id ORDER BY firstAt DESC LIMIT 200`).all(u.id);
-      return { ...shapeMe(u), createdAt: u.created_at, badges: list, places,
+      const provinces = q(`SELECT DISTINCT pl.city FROM posts p JOIN places pl ON pl.id = p.place_id
+        WHERE p.user_id = ? AND pl.city IS NOT NULL`).all(u.id).map((r) => r.city);
+      return { ...shapeMe(u), createdAt: u.created_at, badges: list, places, provinces,
         stats: { ...stats, followers: count('followed_id'), following: count('follower_id') },
         following: !!q('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(me.id, u.id),
         followsMe: !!q('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(u.id, me.id) };
@@ -447,10 +459,14 @@ export function createApp({ dataDir, recognizer = recognize }) {
       WHERE ${visible('p.user_id')} AND instr(kucuk(pl.name || ' ' || COALESCE(pl.city, '')), :term) > 0
       GROUP BY pl.id ORDER BY posts DESC, MAX(p.id) DESC LIMIT 20`)
       .all({ me: me.id, term: (query.get('q') ?? '').trim().slice(0, 60).toLocaleLowerCase('tr') })],
-    ['GET', '/api/places/:id', ({ me, params }) => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind,
+    ['GET', '/api/places/:id', ({ me, params }) => {
+      const p = q(`SELECT pl.id, pl.key, pl.name, pl.district, pl.city, pl.kind,
         COUNT(p.id) AS posts, COUNT(DISTINCT p.user_id) AS visitors, MAX(p.user_id = :me) AS visited
       FROM places pl LEFT JOIN posts p ON p.place_id = pl.id AND ${visible('p.user_id')}
-      WHERE pl.id = :id GROUP BY pl.id`).get({ me: me.id, id: params.id }) ?? fail(404, 'Bu mekan bulunamadı.')],
+      WHERE pl.id = :id GROUP BY pl.id`).get({ me: me.id, id: params.id }) ?? fail(404, 'Bu mekan bulunamadı.');
+      const { key, ...rest } = p;
+      return { ...rest, story: storyOf(key) };
+    }],
   ].map(([method, pattern, handler, open]) => ({
     method, handler, open,
     re: new RegExp(`^${pattern.replace(':id', '(?<id>\\d{1,15})').replace(':name', '(?<name>[a-z0-9_.]+)')}$`),

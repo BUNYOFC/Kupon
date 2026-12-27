@@ -1,4 +1,5 @@
 import { api as request, currentUser, locate, spotPicker, demo } from './platform.js';
+import { provinces, viewBox } from './provinces.js';
 
 const $ = (id) => document.getElementById(id);
 const [view, tabs, toastEl] = [$('view'), $('tabs'), $('toast')];
@@ -331,6 +332,44 @@ function welcome() {
   return root;
 }
 
+/** 1'i, 2'si, 3'ü… */
+function ofThem(n) {
+  const last = { 1: 'i', 2: 'si', 3: 'ü', 4: 'ü', 5: 'i', 6: 'sı', 7: 'si', 8: 'i', 9: 'u' };
+  const tens = { 1: 'u', 2: 'si', 3: 'u', 4: 'ı', 5: 'si', 6: 'ı', 7: 'i', 8: 'i' };
+  return `${n}’${n === 0 ? 'ı' : n % 10 ? last[n % 10] : tens[n / 10]}`;
+}
+const plain = (s) => s.toLocaleLowerCase('tr').replace(/[âîû]/g, (c) => ({ â: 'a', î: 'i', û: 'u' })[c]);
+function turkeyMap(u) {
+  const seen = new Set(u.provinces.map(plain));
+  const been = provinces.filter(([name]) => seen.has(plain(name)));
+  const open = (name) => sheet(name, () => h('ul', { class: 'list' }, u.places.filter((p) => p.city && plain(p.city) === plain(name)).map((p) => h('li', {},
+    h('a', { class: 'row', href: `/m/${p.id}` }, icon('pin'), h('span', { class: 'grow' }, h('b', {}, p.name), h('span', { class: 'soft line' }, `${fmt(p.firstAt, p.tz, { day: 'numeric', month: 'long', year: 'numeric' })}, ${num(p.posts)} damga`)))))));
+  // Gezilen iller sona çizilir, böylece kenarlıkları komşularının altında kalmaz.
+  const shapes = [...provinces].sort((a, b) => been.includes(a) - been.includes(b)).map(([name, d]) => (been.some(([n]) => n === name)
+    ? h('path', { d, class: 'on', tabindex: 0, role: 'button', 'aria-label': `${name}, gidildi`, onclick: () => open(name),
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(name); } } })
+    : h('path', { d, 'aria-hidden': 'true', onclick: () => toast(`${name}: henüz damga yok`) })));
+  return h('section', { class: 'map pad' }, h('p', {}, '81 ilin ', h('b', {}, ofThem(been.length))), h('svg', { viewBox, role: 'group', 'aria-label': `Türkiye haritası, ${been.length} il gezildi` }, shapes));
+}
+
+const today = () => new Date().toLocaleDateString('en-CA');
+async function memories() {
+  const box = h('div');
+  try {
+    if (localStorage.getItem('ani-kapali') === `${me.username} ${today()}`) return box;
+  } catch { /* depolama kapalı: kart gösterilir */ }
+  const list = await api('GET', `/memories?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`);
+  if (list.length) {
+    box.append(h('section', { class: 'memories' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Bugün, geçmişte'), iconBtn('close', 'Bugünlük kapat', () => {
+      box.remove(); try { localStorage.setItem('ani-kapali', `${me.username} ${today()}`); } catch { /* yalnızca bu seferlik kapanır */ }
+    })), h('ul', {}, list.map(({ years, post }) => h('li', {}, h('a', { class: 'row', href: `/d/${post.id}` }, h('img', { src: post.photo, alt: '' }),
+      h('span', { class: 'grow' }, h('b', {}, `${years === 1 ? 'Bir' : years} yıl önce bugün`), h('span', {}, `${post.place.name}${post.place.kind !== 'area' && post.place.city ? `, ${post.place.city}` : ''}`),
+        h('span', { class: 'soft' }, longDate(post.takenAt, post.tz)))))))));
+  }
+  return box;
+}
+const story = (place) => h('section', { class: 'story' }, h('h2', {}, 'Mekanın hikâyesi'), h('p', {}, place.story));
+
 async function suggestions(title) {
   const us = await api('GET', '/suggestions');
   return us.length ? h('section', {}, h('h2', { class: 'pad' }, title), h('ul', { class: 'cards' }, us.map((u) => h('li', {},
@@ -341,9 +380,10 @@ async function feed() {
   const following = () => postList({ feed: 'following' }, (p) => postCard(p), 'feed', () => h('div', {}, emptyBox('Akışın boş', 'Birilerini takip et ya da ilk damganı bas.', true), sug));
   const sug = await suggestions('Tanıyabileceğin gezginler');
   const all = () => postList({}, (p) => postCard(p), 'feed', () => emptyBox('Henüz damga yok', 'İlk fotoğrafı sen çek.', true));
-  const mine = await api('GET', '/posts?feed=following');
-  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga')),
-    await segments([['Takip', following], ['Herkes', all]], mine.posts.length ? 0 : 1));
+  // Anı kartı yüklenemezse akış yine de açılır.
+  const [mine, past] = await Promise.all([api('GET', '/posts?feed=following'), memories().catch(() => '')]);
+  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga')), past,
+    await segments([['Takip', following], ['Herkes', all]], mine.posts.some((p) => p.user.username !== me.username) ? 0 : 1));
 }
 
 async function explore() {
@@ -389,7 +429,7 @@ async function placePage(id) {
   const grid = await postList({ place: id }, gridItem, 'grid', () => emptyBox('Burada damga kalmadı', 'Yeniden ilk basan sen ol.', true));
   const cover = grid.querySelector('img')?.src;
   return h('div', {}, topbar(p.name), h('div', { class: 'cover' }, cover && h('img', { src: cover, alt: '' }), h('div', {}, h('h2', {}, p.name), p.kind !== 'area' && h('p', {}, where(p)))),
-    h('p', { class: 'pad' }, h('b', {}, num(p.visitors)), ' kişi, ', h('b', {}, num(p.posts)), ' damga', p.visited ? '. Sen de buradaydın.' : ''), grid);
+    h('p', { class: 'pad' }, h('b', {}, num(p.visitors)), ' kişi, ', h('b', {}, num(p.posts)), ' damga', p.visited ? '. Sen de buradaydın.' : ''), p.story && h('div', { class: 'pad' }, story(p)), grid);
 }
 
 async function profile(name) {
@@ -414,9 +454,10 @@ async function profile(name) {
   h('div', { class: 'who' }, avatar(u, 'big'), h('div', { class: 'stats' }, h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'),
     h('button', { onclick: people('followers', 'Takipçiler') }, followers, 'takipçi'), h('button', { onclick: people('following', 'Takip edilenler') }, h('b', {}, num(u.stats.following)), 'takip'))),
   h('div', { class: 'pad bio' }, u.name && h('b', {}, u.name), u.bio && h('p', { class: 'note' }, rich(u.bio)),
-    h('p', { class: 'soft' }, icon('pin'), `${u.stats.places} mekan, ${u.stats.cities} il gezdi`)),
+    h('p', { class: 'soft' }, icon('pin'), `${num(u.stats.places)} mekan gezdi`)),
   h('div', { class: 'pad' }, mine ? h('a', { class: 'btn alt small wide', href: '/ayarlar' }, 'Profili düzenle')
     : Object.assign(followButton(u, (on) => { u.stats.followers += on ? 1 : -1; followers.textContent = num(u.stats.followers); }), {})),
+  turkeyMap(u),
   await segments([
     ['Damgalar', () => postList({ user: u.username }, gridItem, 'grid', () => emptyBox('Henüz damga yok', mine ? 'İlk fotoğrafını çek, profilin dolsun.' : 'Paylaşınca burada görünecek.', mine)), 'grid'],
     ['Pasaport', passport, 'stamp'],
@@ -453,7 +494,19 @@ async function settings() {
     ], 'Hesabımı sil', async (f) => { await api('DELETE', '/me', Object.fromEntries(f)); close(); me = null; go('/', true); toast('Hesabın silindi.'); })) }, 'Hesabı sil')));
 }
 
-const postPage = async (id) => h('div', {}, topbar('Damga'), postCard(await api('GET', `/posts/${id}`), { detail: true }));
+async function postPage(id) {
+  const post = await api('GET', `/posts/${id}`);
+  const n = visit;
+  // Mühür basıldıktan hemen sonra yerin hikâyesi açılır.
+  if (justPosted === post.id && post.place.story) {
+    setTimeout(() => {
+      if (n !== visit) return;
+      sheet(post.place.name, (close) => h('div', { class: 'stack told' }, postmark(post.place, post.takenAt, post.tz), story(post.place),
+        h('button', { class: 'btn', onclick: close }, 'Devam et')));
+    }, 1300);
+  }
+  return h('div', {}, topbar('Damga'), postCard(post, { detail: true }));
+}
 
 // ---- Çekim ----
 function capture() {
