@@ -298,3 +298,18 @@ test('ilk basan ve rota tamamlama', async (t) => {
   assert.equal((await ayse('GET', '/api/users/ayse')).body.tours[0].slug, 'kapadokya');
   assert.equal((await ayse('GET', `/api/landmarks?city=${encodeURIComponent('Sinop')}`)).body[0].name, 'Sinop Cezaevi');
 });
+
+test('bu hafta: kişilere göre gruplanır, eskiler ve engellenenler çıkmaz', async (t) => {
+  const client = await start(t);
+  const [ayse, can, eve] = [await signup(client, 'ayse'), await signup(client, 'can'), await signup(client, 'eve')];
+  const post = async (c, more) => (await c('POST', '/api/posts', { ...base, takenAt: Date.now(), ...more })).body.id;
+  await post(can); await post(eve);
+  const [a1, a2] = [await post(ayse), await post(ayse)];
+  await ayse('PUT', '/api/users/can/follow');
+  let week = (await ayse('GET', '/api/week')).body;
+  assert.deepEqual(week.map((p) => p.user.username), ['ayse', 'can', 'eve']);
+  assert.deepEqual(week[0].posts.map((p) => p.id), [a1, a2]);
+  await eve('PUT', '/api/users/ayse/block');
+  week = (await ayse('GET', '/api/week')).body;
+  assert.deepEqual(week.map((p) => p.user.username), ['ayse', 'can']);
+});

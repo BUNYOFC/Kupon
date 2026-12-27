@@ -1,5 +1,6 @@
 import { api as request, currentUser, locate, spotPicker, demo } from './platform.js';
 import { provinces, viewBox } from './provinces.js';
+import { GLYPHS, SHAPES, markOf, twoLines } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
 const [view, tabs, toastEl] = [$('view'), $('tabs'), $('toast')];
@@ -7,6 +8,14 @@ let me = null;
 let cleanup = null;   // sayfadan çıkarken çalışır (kamerayı kapatır)
 let visit = 0;        // geç gelen yanıtların yeni sayfayı ezmesini önler
 let justPosted = null;
+
+// ---- Görünüm: açık/koyu ve mürekkep rengi bu cihazda saklanır ----
+const LOOKS = [['', 'Otomatik'], ['light', 'Açık'], ['dark', 'Koyu']];
+const INKS = [['', 'Damga kırmızısı'], ['deniz', 'Deniz'], ['cam', 'Çam'], ['mor', 'Erguvan'], ['kiremit', 'Kiremit']];
+const stored = (key) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
+const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* yalnızca bu oturumda geçerli olur */ } };
+const setLook = (key, value) => { if (value) document.documentElement.dataset[key] = value; else delete document.documentElement.dataset[key]; };
+setLook('look', stored('gorunum')); setLook('ink', stored('murekkep'));
 
 // ---- Yardımcılar ----
 const SVG = new Set(['svg', 'path', 'circle', 'text', 'textPath', 'defs', 'g']);
@@ -129,18 +138,28 @@ const block = (username) => ask(`@${username} engellensin mi?`, 'Birbirinizin pa
 let markId = 0;
 function postmark(place, takenAt, tz) {
   const id = `m${++markId}`;
-  const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trim()}…` : s);
-  const top = clip(place.name.toLocaleUpperCase('tr'), 24);
-  const bottom = place.kind === 'area' ? '' : clip((place.city ?? '').toLocaleUpperCase('tr'), 16);
-  const arc = (s) => ({ 'font-size': s.length > 18 ? 12.5 : 15.5, 'letter-spacing': s.length > 18 ? 0 : 1.2, 'text-anchor': 'middle' });
-  return h('svg', { class: 'mark', viewBox: '0 0 200 200', 'aria-hidden': 'true' },
-    h('defs', {}, h('path', { id: `${id}a`, d: 'M22 100a78 78 0 0 1 156 0' }), h('path', { id: `${id}b`, d: 'M12 100a88 88 0 0 0 176 0' })),
-    h('circle', { cx: 100, cy: 100, r: 97, 'stroke-width': 3.5 }), h('circle', { cx: 100, cy: 100, r: 68, 'stroke-width': 1.5 }),
-    h('text', arc(top), h('textPath', { href: `#${id}a`, startOffset: '50%' }, top)),
-    h('text', arc(bottom), h('textPath', { href: `#${id}b`, startOffset: '50%' }, bottom)),
-    h('path', { class: 'line', d: 'M38 78h124M38 122h124', 'stroke-width': 1.5 }),
-    h('text', { x: 100, y: 106, 'text-anchor': 'middle', 'font-size': 18.5 }, fmt(takenAt, tz, { day: '2-digit', month: '2-digit', year: 'numeric' })),
-    h('text', { x: 100, y: 146, 'text-anchor': 'middle', 'font-size': 18 }, fmt(takenAt, tz, { hour: '2-digit', minute: '2-digit' })));
+  const { glyph, shape, tint } = markOf(place);
+  const { outer, inner, round, width, at, size: small = 16 } = SHAPES[shape];
+  const clip = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trim()}…` : t);
+  const name = clip(place.name.toLocaleUpperCase('tr'), round ? 24 : 30);
+  const city = place.kind === 'area' ? '' : clip((place.city ?? '').toLocaleUpperCase('tr'), 16);
+  const date = fmt(takenAt, tz, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const time = fmt(takenAt, tz, { hour: '2-digit', minute: '2-digit' });
+  const text = (t, x, y, size) => h('text', { x, y, 'text-anchor': 'middle', 'font-size': size }, t);
+  const sign = (x, y, size) => h('g', { transform: `translate(${x - size / 2} ${y - size / 2}) scale(${size / 24})`, 'stroke-width': 1.7 }, h('path', { class: 'line', d: GLYPHS[glyph] }));
+  const frame = [h('path', { class: 'line', d: outer, 'stroke-width': 4 }), h('path', { class: 'line', d: inner, 'stroke-width': 1.5 })];
+  const svg = (...kids) => h('svg', { class: `mark tint-${tint}`, viewBox: shape === 'rota' ? '-14 -14 228 228' : '0 0 200 200', 'aria-hidden': 'true' }, frame, kids.flat());
+  if (round) {
+    const arc = (t) => ({ 'font-size': t.length > 18 ? 12.5 : 15.5, 'letter-spacing': t.length > 18 ? 0 : 1.2, 'text-anchor': 'middle' });
+    return svg(h('defs', {}, h('path', { id: `${id}a`, d: 'M23 100a77 77 0 0 1 154 0' }), h('path', { id: `${id}b`, d: 'M13 100a87 87 0 0 0 174 0' })),
+      h('text', arc(name), h('textPath', { href: `#${id}a`, startOffset: '50%' }, name)), h('text', arc(city), h('textPath', { href: `#${id}b`, startOffset: '50%' }, city)),
+      sign(100, 61, 36), h('path', { class: 'line', d: 'M34 86h132M34 117h132', 'stroke-width': 1.5 }), text(date, 100, 108, 19), text(time, 100, 141, 18),
+      shape === 'rota' && h('path', { class: 'line', d: 'M-8 100a108 108 0 1 0 216 0a108 108 0 1 0-216 0', 'stroke-width': 9, 'stroke-dasharray': '7.31 4' }));
+  }
+  const lines = twoLines(name);
+  const size = Math.min(lines.length > 1 ? small : 20, width / (Math.max(...lines.map((l) => l.length)) * 0.62));
+  return svg(sign(...at.glyph), lines.map((l, i) => text(l, 100, at.name - (lines.length - 1 - i) * size * 1.02, size)),
+    h('path', { class: 'line', d: at.rule, 'stroke-width': 1.5 }), text(date, ...at.date, 19), text(time, ...at.time, 16), text(city, 100, at.city, Math.min(15, 110 / (city.length * 0.62 || 1))));
 }
 
 // ---- Parçalar ----
@@ -201,25 +220,23 @@ function postCard(post, { detail = false } = {}) {
   const mine = user.username === me.username;
   const pressed = justPosted?.id === post.id;
   if (pressed) justPosted = null;
-  const like = h('button', { class: 'iconbtn', onclick: () => setLike(!post.liked) });
-  const likes = h('button', { class: 'likes' });
-  const count = h('button', { class: 'soft all' });
+  const like = h('button', { onclick: () => setLike(!post.liked) });
+  const count = h('button', { class: 'pill all', 'aria-label': 'Yorumlar' });
   const save = h('button', { class: 'iconbtn end', onclick: act(async () => {
     await api(post.saved ? 'DELETE' : 'PUT', `/posts/${post.id}/save`);
     post.saved = !post.saved; draw(); if (post.saved) toast('Kaydedildi. Profilinde bulabilirsin.');
   }) });
   const draw = () => {
-    like.className = `iconbtn${post.liked ? ' liked' : ''}`;
+    like.className = `pill like${post.liked ? ' liked' : ''}`;
     like.setAttribute('aria-pressed', post.liked);
-    like.setAttribute('aria-label', 'Beğen');
-    like.replaceChildren(icon('heart'));
-    likes.textContent = post.likes ? `${num(post.likes)} beğeni` : 'İlk beğenen sen ol';
+    like.setAttribute('aria-label', `Beğen, ${num(post.likes)} beğeni`);
+    like.replaceChildren(icon('heart'), num(post.likes));
     save.classList.toggle('on', post.saved);
     save.setAttribute('aria-pressed', post.saved);
     save.setAttribute('aria-label', 'Kaydet');
     save.replaceChildren(icon('save'));
-    count.textContent = post.comments > 1 ? `${num(post.comments)} yorumun tümünü gör` : post.comments ? '1 yorumu gör' : 'Yorum yaz';
-    count.hidden = detail;
+    count.setAttribute('aria-label', `Yorumlar, ${num(post.comments)}`);
+    count.replaceChildren(icon('chat'), num(post.comments));
   };
   // Beğeni önce ekranda görünür, sunucu reddederse geri alınır.
   let busy = false;
@@ -231,7 +248,6 @@ function postCard(post, { detail = false } = {}) {
     try { const r = await api(on ? 'PUT' : 'DELETE', `/posts/${post.id}/like`); post.likes = r.likes; } catch (e) { Object.assign(post, old); toast(e.message); }
     busy = false; draw();
   }
-  likes.addEventListener('click', () => setLike(true));
   const openComments = () => (detail ? card.querySelector('.composer input').focus()
     : sheet('Yorumlar', () => commentsBlock(post, draw), 'tall'));
   count.addEventListener('click', openComments);
@@ -255,13 +271,12 @@ function postCard(post, { detail = false } = {}) {
   draw();
   const card = h('article', { class: 'post' },
     h('header', { class: 'row' }, h('a', { href: `/u/${user.username}`, tabindex: -1, 'aria-hidden': 'true' }, avatar(user)),
-      h('div', { class: 'grow' }, profileLink(user), h('a', { class: 'line place', href: `/m/${place.id}` }, place.kind === 'area' ? place.name : [place.name, place.city].filter(Boolean).join(', '))),
+      h('div', { class: 'grow' }, profileLink(user, 'name line'), h('a', { class: 'soft tiny', href: `/d/${post.id}`, title: longDate(post.takenAt, post.tz) }, detail ? longDate(post.takenAt, post.tz) : `${ago(post.takenAt)}${ago(post.takenAt) === 'şimdi' ? '' : ' önce'}`)),
       iconBtn('more', 'Seçenekler', openMenu)),
     shot,
-    h('div', { class: 'acts' }, like, iconBtn('chat', 'Yorumlar', openComments), iconBtn('share', 'Paylaş', share), save),
-    h('div', { class: 'body' }, likes, post.note && h('p', { class: 'note' }, profileLink(user), ' ', rich(post.note)), count,
-      h('a', { class: 'soft tiny', href: `/d/${post.id}`, title: longDate(post.takenAt, post.tz) }, detail ? longDate(post.takenAt, post.tz) : `${ago(post.takenAt)}${ago(post.takenAt) === 'şimdi' ? '' : ' önce'}`),
-      post.credit && h('p', { class: 'soft tiny' }, `Örnek fotoğraf: ${post.credit}`)));
+    h('div', { class: 'body' }, h('a', { class: 'place', href: `/m/${place.id}` }, h('b', {}, place.name), place.kind !== 'area' && where(place) && h('span', { class: 'soft small' }, where(place))),
+      post.note && h('p', { class: 'note' }, rich(post.note)), post.credit && h('p', { class: 'soft tiny' }, `Örnek fotoğraf: ${post.credit}`)),
+    h('div', { class: 'acts' }, like, count, iconBtn('share', 'Paylaş', share), save));
   if (detail) card.append(commentsBlock(post, draw));
   return card;
 }
@@ -319,8 +334,8 @@ function welcome() {
   }
   const field = (label, props, hint) => h('label', { class: 'field' }, label, h('input', props), hint && h('span', { class: 'hint' }, hint));
   const draw = () => root.replaceChildren(
-    h('div', { class: 'hero' }, postmark({ name: 'Kız Kulesi', city: 'İstanbul' }, Date.now()), h('div', { class: 'logo' }, 'damga'),
-      h('p', {}, 'Gittiğin yeri çek, damganı bas, arkadaşların nerede olduğunu görsün.')), note,
+    h('div', { class: 'hero' }, h('div', { class: 'spread' }, [['Abant Gölü', 'Bolu'], ['Topkapı Sarayı', 'İstanbul'], ['Süleymaniye Camii', 'İstanbul'], ['Kız Kulesi', 'İstanbul'], ['Truva', 'Çanakkale']].map(([name, city]) => postmark({ name, city }, Date.now()))),
+      h('h1', { class: 'logo' }, 'damga'), h('p', {}, 'Gittiğin yeri çek, damganı bas, arkadaşların nerede olduğunu görsün.')), note,
     form({ class: 'stack' }, [
       field('Kullanıcı adı', { name: 'username', required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: 20 }),
       !demo && field('Şifre', { name: 'password', type: 'password', required: true, minlength: login ? null : 8, autocomplete: login ? 'current-password' : 'new-password' }, !login && 'En az 8 karakter'),
@@ -355,12 +370,12 @@ async function suggestPlaces(city) {
 // ---- Rotalar ----
 /** Tamamlanan rotanın çift halkalı, tırtıklı mührü. */
 function tourmark(t) {
-  const mark = postmark({ name: t.name, city: 'Tamamlandı' }, t.doneAt, t.tz);
+  const mark = postmark({ name: t.name, city: 'Tamamlandı', kind: 'tour' }, t.doneAt, t.tz);
   mark.classList.add('tour');
-  mark.prepend(h('circle', { cx: 100, cy: 100, r: 108, 'stroke-width': 9, 'stroke-dasharray': '7.31 4' }));
   return mark;
 }
-const tourCards = (list) => h('ul', { class: 'tours' }, list.map((t) => h('li', {}, h('a', { href: `/rota/${t.slug}` }, h('b', {}, t.name), h('span', {}, t.blurb),
+const TOUR_GLYPH = { bogaz: 'kopru', tarihi_yarimada: 'cami', karadeniz: 'dag', unesco: 'sutun', kapadokya: 'kale', guneydogu: 'saray', antik_kentler: 'sutun', goller: 'su' };
+const tourCards = (list) => h('ul', { class: 'tours' }, list.map((t) => h('li', {}, h('a', { href: `/rota/${t.slug}` }, h('svg', { class: 'ghost', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: GLYPHS[TOUR_GLYPH[t.slug] ?? 'yildiz'] })), h('b', {}, t.name), h('span', {}, t.blurb),
   h('span', { class: 'count' }, t.doneAt ? 'Tamamlandı' : `${t.done}/${t.total}`), h('span', { class: 'bar' }, h('span', { style: `width:${(t.done / t.total) * 100}%` }))))));
 async function tourPage(slug) {
   const t = await api('GET', `/routes/${slug}`);
@@ -500,13 +515,59 @@ async function suggestions(title) {
     h('a', { href: `/u/${u.username}` }, avatar(u, 'mid'), h('b', { class: 'line' }, u.username), h('span', { class: 'soft line' }, u.name || 'Damga’da')), followButton(u))))) : '';
 }
 
+// ---- Bu hafta: herkesin son damgaları, tam ekran ----
+const seenIds = () => { try { return JSON.parse(stored('gorulen') || '{}'); } catch { return {}; } };
+async function thisWeek() {
+  const people = await api('GET', '/week');
+  const list = h('ul', { class: 'week', 'aria-label': 'Bu haftanın damgaları' });
+  const draw = () => {
+    const seen = seenIds();
+    const own = people.some((p) => p.user.username === me.username);
+    list.replaceChildren(...(own ? [] : [h('li', {}, h('a', { href: '/cek' }, h('span', { class: 'halo add' }, avatar(me, 'mid')), h('span', { class: 'line' }, 'Damga bas')))]),
+      ...people.map((p, i) => h('li', {}, h('button', { 'aria-label': `${p.user.username}, bu hafta ${p.posts.length} damga`, onclick: () => watch(people, i, draw) },
+        h('span', { class: `halo${seen[p.user.username] >= p.posts.at(-1).id ? ' seen' : ''}` }, avatar(p.user, 'mid')), h('span', { class: 'line' }, p.user.username === me.username ? 'Sen' : p.user.username)))));
+  };
+  draw();
+  return list;
+}
+function watch(people, person, onclose) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let shot = 0;
+  const d = h('dialog', { class: 'viewer', 'aria-label': 'Bu haftanın damgaları', onclose: () => { d.remove(); onclose(); } });
+  const move = (step) => {
+    shot += step;
+    if (shot < 0) { if (person) { person--; shot = people[person].posts.length - 1; } else shot = 0; }
+    if (shot >= people[person].posts.length) { person++; shot = 0; if (person === people.length) { d.close(); return; } }
+    draw();
+  };
+  const draw = () => {
+    const { user, posts } = people[person];
+    const post = posts[shot];
+    const seen = seenIds();
+    if (!(seen[user.username] >= post.id)) store('gorulen', JSON.stringify({ ...seen, [user.username]: post.id }));
+    const like = h('button', { class: `pill${post.liked ? ' liked' : ''}`, 'aria-label': 'Beğen', 'aria-pressed': post.liked, onclick: act(async () => {
+      const r = await api(post.liked ? 'DELETE' : 'PUT', `/posts/${post.id}/like`);
+      post.liked = !post.liked; post.likes = r.likes; pages.clear();
+      like.classList.toggle('liked', post.liked); like.setAttribute('aria-pressed', post.liked); like.lastChild.replaceWith(num(post.likes));
+    }) }, icon('heart'), num(post.likes));
+    d.replaceChildren(h('img', { class: 'full', src: post.photo, alt: `${post.place.name}, @${user.username} çekti` }), postmark(post.place, post.takenAt, post.tz),
+      h('button', { class: 'zone', 'aria-label': 'Önceki', onclick: () => move(-1) }), h('button', { class: 'zone right', 'aria-label': 'Sonraki', onclick: () => move(1) }),
+      h('header', {}, h('div', { class: 'dots', 'aria-hidden': 'true' }, posts.map((_, i) => h('i', { class: i < shot || (calm && i === shot) ? 'on' : i === shot ? 'now' : null, onanimationend: () => move(1) }))),
+        h('div', { class: 'row' }, h('a', { class: 'row grow', href: `/u/${user.username}` }, avatar(user), h('span', {}, h('b', {}, user.username), ` ${ago(post.takenAt)}`)), iconBtn('close', 'Kapat', () => d.close()))),
+      h('footer', {}, h('b', {}, post.place.name), post.note && h('p', { class: 'note' }, post.note), h('div', { class: 'row' }, like, h('a', { class: 'pill', href: `/d/${post.id}` }, icon('chat'), 'Yorum yaz'))));
+  };
+  draw();
+  document.body.append(d);
+  d.showModal();
+}
+
 async function feed() {
   const following = () => postList({ feed: 'following' }, (p) => postCard(p), 'feed', () => h('div', {}, emptyBox('Akışın boş', 'Birilerini takip et ya da ilk damganı bas.', true), sug));
   const sug = await suggestions('Tanıyabileceğin gezginler');
   const all = () => postList({}, (p) => postCard(p), 'feed', () => emptyBox('Henüz damga yok', 'İlk fotoğrafı sen çek.', true));
   // Anı kartı yüklenemezse akış yine de açılır.
-  const [mine, past, banner] = await Promise.all([api('GET', '/posts?feed=following'), memories().catch(() => ''), recapBanner().catch(() => '')]);
-  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga')), banner, past,
+  const [mine, week, past, banner] = await Promise.all([api('GET', '/posts?feed=following'), thisWeek().catch(() => ''), memories().catch(() => ''), recapBanner().catch(() => '')]);
+  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga'), h('span', { class: 'grow' }), iconBtn('invite', 'Arkadaşını davet et', inviteSheet)), week, banner, past,
     await segments([['Takip', following], ['Herkes', all]], mine.posts.some((p) => p.user.username !== me.username) ? 0 : 1));
 }
 
@@ -542,10 +603,11 @@ async function notificationsPage() {
   const list = await api('GET', '/notifications');
   api('POST', '/notifications/seen').then(() => setDot(0)).catch(() => {});
   const say = { invite: 'davetinle katıldı. Artık takipleşiyorsunuz.', like: 'fotoğrafını beğendi.', follow: 'seni takip etmeye başladı.' };
+  const age = (n) => { const days = (Date.now() - n.createdAt) / 864e5; return days < 1 ? 'Son 24 saat' : days < 7 ? 'Bu hafta' : 'Daha eski'; };
   const row = (n) => h('li', { class: `row${n.fresh ? ' fresh' : ''}` }, h('a', { href: `/u/${n.user.username}`, tabindex: -1, 'aria-hidden': 'true' }, avatar(n.user)),
     h('p', { class: 'grow' }, profileLink(n.user), ' ', say[n.kind] ?? [n.kind === 'mention' ? 'senden bahsetti: ' : 'yorum yaptı: ', h('q', {}, n.body)], h('span', { class: 'soft' }, ` ${ago(n.createdAt)}`)),
     n.kind === 'follow' || n.kind === 'invite' ? followButton({ ...n.user, followsMe: true }) : h('a', { href: `/d/${n.postId}`, 'aria-label': 'Damgayı aç' }, h('img', { class: 'avatar square', src: n.photo, alt: '' })));
-  return h('div', {}, topbar('Bildirimler', { back: false }), list.length ? h('ul', { class: 'list pad notes' }, list.map(row))
+  return h('div', {}, topbar('Bildirimler', { back: false }), list.length ? h('ul', { class: 'list pad notes' }, list.flatMap((n, i) => (i && age(list[i - 1]) === age(n) ? [row(n)] : [h('li', { class: 'sub' }, h('h2', {}, age(n))), row(n)])))
     : emptyBox('Henüz bildirim yok', 'Biri fotoğrafını beğendiğinde, yorum yaptığında ya da seni takip ettiğinde burada görürsün.'));
 }
 
@@ -579,14 +641,13 @@ async function profile(name) {
     h('span', { class: 'bar', role: 'img', 'aria-label': b.earned ? 'Kazanıldı' : `${b.need} üzerinden ${b.have}` }, h('span', { style: `width:${(b.have / b.need) * 100}%` }))))));
   return h('div', {}, topbar(u.username, { back: !mine, end: mine ? [iconBtn('invite', 'Arkadaşını davet et', inviteSheet), h('a', { class: 'iconbtn', href: '/ayarlar', 'aria-label': 'Ayarlar' }, icon('gear'))]
     : iconBtn('more', 'Seçenekler', () => menu('Seçenekler', [['Şikâyet et', () => report('user', u.username), true], ['Engelle', () => block(u.username), true]])) }),
-  h('div', { class: 'who' }, avatar(u, 'big'), h('div', { class: 'stats' }, h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'),
+  h('div', { class: 'card id' }, h('div', { class: 'who' }, avatar(u, 'big'), h('div', { class: 'grow' }, h('h2', {}, u.name || u.username), h('p', {}, `@${u.username}`))),
+  u.bio && h('p', { class: 'note bio' }, rich(u.bio)), h('div', { class: 'stats' }, h('span', {}, h('b', {}, num(u.stats.places)), 'mekan'), h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'),
     h('button', { onclick: people('followers', 'Takipçiler') }, followers, 'takipçi'), h('button', { onclick: people('following', 'Takip edilenler') }, h('b', {}, num(u.stats.following)), 'takip'))),
-  h('div', { class: 'pad bio' }, u.name && h('b', {}, u.name), u.bio && h('p', { class: 'note' }, rich(u.bio)),
-    h('p', { class: 'soft' }, icon('pin'), `${num(u.stats.places)} mekan gezdi`)),
   h('div', { class: 'pad row' }, mine ? [h('a', { class: 'btn alt small grow', href: '/ayarlar' }, 'Profili düzenle'),
     years.length > 0 && h('a', { class: 'btn alt small grow', href: `/ozet/${years[0]}` }, `${years[0]} özeti`)]
     : Object.assign(followButton(u, (on) => { u.stats.followers += on ? 1 : -1; followers.textContent = num(u.stats.followers); }), {})),
-  turkeyMap(u),
+  h('div', { class: 'card' }, turkeyMap(u)),
   await segments([
     ['Damgalar', () => postList({ user: u.username }, gridItem, 'grid', () => emptyBox('Henüz damga yok', mine ? 'İlk fotoğrafını çek, profilin dolsun.' : 'Paylaşınca burada görünecek.', mine)), 'grid'],
     ['Pasaport', passport, 'stamp'],
@@ -600,7 +661,12 @@ async function settings() {
   const pic = h('span', {}, avatar(u, 'big'));
   const blocked = await api('GET', '/me/blocked');
   const field = (label, el) => h('label', { class: 'field' }, label, el);
+  const choice = (key, name, value, label, extra) => h('label', { class: `opt ${name}`, ...extra }, h('input', { type: 'radio', name, value, checked: stored(key) === value,
+    onchange: () => { store(key, value); setLook(name, value); } }), h('span', {}, label));
   return h('div', {}, topbar('Ayarlar'), h('div', { class: 'pad stack' },
+    h('fieldset', {}, h('legend', {}, 'Görünüm'), h('div', { class: 'opts' }, LOOKS.map(([v, l]) => choice('gorunum', 'look', v, l)))),
+    h('fieldset', {}, h('legend', {}, 'Mürekkep rengi'), h('div', { class: 'opts inks' }, INKS.map(([v, l]) => choice('murekkep', 'ink', v, l, { 'data-ink': v || 'kirmizi' })))),
+    h('h2', {}, 'Profil'),
     form({ class: 'stack' }, [
       h('div', { class: 'row' }, pic, h('label', { class: 'btn alt small file' }, 'Fotoğrafı değiştir', h('input', { type: 'file', accept: 'image/*', onchange: async (e) => {
         if (!e.target.files[0]) return;
@@ -785,7 +851,7 @@ function drawTabs(path) {
   if (!me) return;
   const own = `/u/${me.username}`;
   tabs.replaceChildren(...[['/', 'home', 'Akış'], ['/kesfet', 'search', 'Keşfet'], ['/cek', 'camera', 'Fotoğraf çek'], ['/bildirimler', 'bell', 'Bildirimler'], [own, null, 'Profil']]
-    .map(([href, i, label]) => h('a', { href, 'aria-label': label, class: href === '/cek' ? 'shoot' : i === 'bell' ? `bell${dot ? ' dot' : ''}` : null, 'aria-current': href === path ? 'page' : null }, i ? icon(i) : avatar(me, 'mini'))));
+    .map(([href, i, label]) => h('a', { href, 'aria-label': label, class: href === '/cek' ? 'shoot' : i === 'bell' ? `bell${dot ? ' dot' : ''}` : null, 'aria-current': href === path ? 'page' : null }, i ? icon(i) : avatar(me, 'mini'), href === '/cek' && h('svg', { class: 'seal', viewBox: '0 0 200 200', 'aria-hidden': 'true' }, h('path', { d: SHAPES.tirtik.outer })))));
 }
 async function route(restore = false) {
   const n = ++visit;

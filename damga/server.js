@@ -423,6 +423,18 @@ export function createApp({ dataDir, recognizer = recognize }) {
         ORDER BY instr(u.username, :user) = 0, instr(u.username, :user), u.username LIMIT 20`)
         .all({ me: me.id, user: s.toLowerCase(), name: s.toLocaleLowerCase('tr') }).map(shapeListed);
     }],
+    // Bu hafta damga basanlar: önce sen, sonra takip ettiklerin, yer kalırsa diğerleri
+    ['GET', '/api/week', ({ me }) => {
+      const people = new Map();
+      const rows = q(`${POST_SELECT} WHERE p.taken_at > :since AND ${visible('p.user_id')}
+        ORDER BY p.user_id = :me DESC, EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followed_id = p.user_id) DESC, p.id DESC LIMIT 100`)
+        .all({ me: me.id, since: Date.now() - 7 * 864e5 }).map(shapePost);
+      for (const p of rows) {
+        if (!people.has(p.user.username)) people.set(p.user.username, { user: p.user, posts: [] });
+        people.get(p.user.username).posts.unshift(p);
+      }
+      return [...people.values()].slice(0, 15);
+    }],
     // Öneri: takip etmediğin, en çok takip edilen ve paylaşımı olan hesaplar
     ['GET', '/api/suggestions', ({ me }) => q(`${LIST_USER} WHERE u.id <> :me AND ${visible('u.id')}
         AND NOT EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followed_id = u.id)
@@ -524,7 +536,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
   }
 
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-    '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg' };
+    '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg' };
   function sendFile(res, file, cacheControl) {
     const stream = fs.createReadStream(file);
     stream.on('open', () => {
@@ -564,7 +576,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
         if (!currentUser(req)) fail(401, 'Önce giriş yap.');
         return sendFile(res, path.join(photoDir, photo[1]), 'private, max-age=86400');
       }
-      const asset = /^\/([\w-]+\.(?:js|css|svg|png|webmanifest))$/.exec(url.pathname);
+      const asset = /^\/([\w-]+\.(?:js|css|svg|png|woff2|webmanifest))$/.exec(url.pathname);
       sendFile(res, path.join(PUBLIC, asset ? asset[1] : 'index.html'), 'no-cache');
     } catch (e) {
       if (!e.status) console.error(e);

@@ -153,6 +153,12 @@ const ROUTES = {
     const s = tr(q.get('q').replace(/^@/, ''));
     return Object.keys(D.users).filter((n) => !blocked(n) && (n.includes(s) || tr(D.users[n].name).includes(s))).map(listed);
   },
+  'GET /week': () => {
+    const rank = (n) => (n === D.me ? 0 : follows(D.me, n) ? 1 : 2);
+    const recent = D.posts.filter((p) => p.takenAt > Date.now() - 7 * 864e5 && !blocked(p.user));
+    return [...new Set(recent.map((p) => p.user))].sort((a, b) => rank(a) - rank(b))
+      .map((n) => ({ user: user(n), posts: recent.filter((p) => p.user === n).reverse().map(shape) }));
+  },
   'GET /suggestions': () => Object.keys(D.users).filter((n) => n !== D.me && !blocked(n) && !follows(D.me, n) && D.posts.some((p) => p.user === n)).map(listed),
   'GET /users/:': (n) => profile(findUser(n)),
   'GET /users/:/followers': (n) => D.follows.filter(([a, b]) => b === n && !blocked(a)).map(([a]) => listed(a)),
