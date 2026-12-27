@@ -45,7 +45,15 @@ const ICONS = {
   grid: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z',
   stamp: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z',
   invite: 'M10 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM3.5 20c.6-3.8 3.2-5.5 6.5-5.5 1.7 0 3.2.4 4.3 1.3M18 13.5v6M15 16.5h6',
-  people: 'M9 5a3.3 3.3 0 1 0 0 6.6A3.3 3.3 0 0 0 9 5zM3 19c.5-3.4 2.800-5 6-5s5.5 1.6 6 5M15.5 5.3a3.3 3.3 0 0 1 0 6M17.5 14.3c2 .6 3.2 2.2 3.5 4.700',
+  people: 'M9 5a3.3 3.3 0 1 0 0 6.6A3.3 3.3 0 0 0 9 5zM3 19c.5-3.4 2.8-5 6-5s5.5 1.6 6 5M15.5 5.3a3.3 3.3 0 0 1 0 6M17.5 14.3c2 .6 3.2 2.2 3.5 4.7',
+  next: 'M9 5l7 7-7 7',
+  look: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 3.5v17M12 8h6.5M12 12h8.5M12 16h6.5',
+  mail: 'M4 5.5h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1zM3.5 7l8.5 6.5L20.5 7',
+  ban: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM6 6l12 12',
+  doc: 'M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M9 12.5h6M9 16h6',
+  shield: 'M12 3.5l7.5 2.5v5.5c0 4.5-3 7.5-7.5 9-4.5-1.5-7.5-4.5-7.5-9V6zM9 12l2.2 2.2L15.2 10',
+  out: 'M10 4H5v16h5M10 12h10.5M16.5 8l4 4-4 4',
+  bin: 'M4.5 6.5h15M9 6.5V4h6v2.5M6.5 6.5L7.5 20h9l1-13.5M10 10.5v6M14 10.5v6',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   pin: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM12 7.7a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z',
 };
@@ -434,7 +442,7 @@ async function pushControl(done) {
     box.replaceChildren(state === 'install' ? h('p', { class: 'soft' }, 'iPhone’da bildirim almak için Damga’yı ana ekrana ekle: Safari’de Paylaş düğmesine, sonra ', h('b', {}, 'Ana Ekrana Ekle'), ' seçeneğine dokun. Ardından Damga’yı ana ekrandan açıp buraya dön.') : h('p', { class: 'soft' }, note),
       ['off', 'on', 'demo'].includes(state) ? h('button', { type: 'button', class: `btn${state === 'on' ? ' alt' : ' red'}`, onclick: act(async () => {
         if (state === 'demo') { toast('Yayındaki sürümde telefonun izin penceresi açılır.'); done?.(); return; }
-        await (state === 'on' ? push.disable() : push.enable()); await draw(); if (state === 'off') { toast('Bildirimler açıldı.'); done?.(); }
+        await (state === 'on' ? push.disable() : push.enable()); pages.clear(); await draw(); if (state === 'off') { toast('Bildirimler açıldı.'); done?.(); }
       }) }, state === 'on' ? 'Bildirimleri kapat' : 'Bildirimleri aç') : '');
   };
   await draw();
@@ -826,7 +834,7 @@ async function profile(name) {
   h('div', { class: 'card id' }, h('div', { class: 'who' }, avatar(u, 'big'), h('div', { class: 'grow' }, h('h2', {}, u.name || u.username), h('p', {}, `@${u.username}`))),
   u.bio && h('p', { class: 'note bio' }, rich(u.bio)), h('div', { class: 'stats' }, h('span', {}, h('b', {}, num(u.stats.places)), 'mekan'), h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'),
     h('button', { onclick: people('followers', 'Takipçiler') }, followers, 'takipçi'), h('button', { onclick: people('following', 'Takip edilenler') }, h('b', {}, num(u.stats.following)), 'takip'))),
-  h('div', { class: 'pad row' }, mine ? [h('a', { class: 'btn alt small grow', href: '/ayarlar' }, 'Profili düzenle'),
+  h('div', { class: 'pad row' }, mine ? [h('a', { class: 'btn alt small grow', href: '/ayarlar/profil' }, 'Profili düzenle'),
     years.length > 0 && h('a', { class: 'btn alt small grow', href: `/ozet/${years[0]}` }, `${years[0]} özeti`)]
     : Object.assign(followButton(u, (on) => { u.stats.followers += on ? 1 : -1; followers.textContent = num(u.stats.followers); }), {})),
   h('div', { class: 'card' }, live.map, live.panel),
@@ -837,43 +845,72 @@ async function profile(name) {
   ]));
 }
 
+// ---- Ayarlar ----
+const field = (label, el) => h('label', { class: 'field' }, label, el);
+const settingsPage = (title, ...kids) => h('div', {}, topbar(title), h('div', { class: 'pad stack settings' }, ...kids));
+/** Ayar satırı: `to` bir adres ya da işlev olabilir. */
+const setting = (name, label, to, value, danger) => h('li', {}, h(typeof to === 'string' ? 'a' : 'button', { class: danger ? 'danger' : null, ...(typeof to === 'string' ? { href: to } : { onclick: to }) },
+  icon(name), h('span', { class: 'grow' }, label), value && h('span', { class: 'value' }, value), !danger && icon('next')));
+const settingGroup = (title, ...rows) => h('section', {}, title && h('h2', {}, title), h('ul', { class: 'group' }, ...rows));
+
 async function settings() {
+  const [u, blocked, state] = await Promise.all([api('GET', '/me'), api('GET', '/me/blocked'), push.state()]);
+  const look = LOOKS.find(([v]) => v === stored('gorunum')) ?? LOOKS[0];
+  return settingsPage('Ayarlar',
+    h('a', { class: 'group me', href: '/ayarlar/profil' }, avatar(u, 'big'), h('span', { class: 'grow' }, h('b', {}, u.name || u.username), h('span', { class: 'soft line' }, `@${u.username}`), h('span', { class: 'line edit' }, 'Profili düzenle')), icon('next')),
+    settingGroup('Uygulama', setting('look', 'Görünüm', '/ayarlar/gorunum', look[1]),
+      setting('bell', 'Bildirimler', '/ayarlar/bildirimler', { on: 'Açık', off: 'Kapalı', denied: 'Kapalı' }[state])),
+    settingGroup('Hesap', !demo && setting('mail', 'E-posta', '/ayarlar/eposta', u.email || 'Ekle'),
+      setting('ban', 'Engellenenler', '/ayarlar/engellenenler', blocked.length ? num(blocked.length) : 'Yok')),
+    settingGroup('Yasal', setting('doc', 'Kullanım koşulları', '/kosullar'), setting('shield', 'KVKK aydınlatma metni', '/kvkk')),
+    settingGroup(null, setting('out', 'Çıkış yap', act(async () => { await push.disable().catch(() => {}); await api('POST', '/logout'); me = null; go('/', true); }), null, true),
+      setting('bin', 'Hesabı sil', () => sheet('Hesabın silinsin mi?', (close) => form({ class: 'stack' }, [
+        h('p', { class: 'soft' }, 'Fotoğrafların, yorumların ve takipçilerin kalıcı olarak silinir. Bu işlem geri alınamaz.'),
+        !demo && field('Şifren', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })),
+      ], 'Hesabımı sil', async (f) => { await api('DELETE', '/me', Object.fromEntries(f)); close(); me = null; go('/', true); toast('Hesabın silindi.'); })), null, true)));
+}
+
+async function profileSettings() {
   const u = await api('GET', '/me');
   let photo = null;
-  const pic = h('span', {}, avatar(u, 'big'));
-  const blocked = await api('GET', '/me/blocked');
-  const field = (label, el) => h('label', { class: 'field' }, label, el);
+  const pic = h('label', { class: 'portrait' }, avatar(u), h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Profil fotoğrafını değiştir', onchange: async (e) => {
+    if (!e.target.files[0]) return;
+    try { photo = await fileToJpeg(e.target.files[0], 1, 480); pic.firstChild.replaceWith(avatar({ avatar: photo })); } catch (err) { toast(err.message); }
+  } }), h('span', { class: 'pen' }, icon('camera')));
+  return settingsPage('Profili düzenle', form({ class: 'stack' }, [pic,
+    field('Ad', h('input', { name: 'name', maxlength: 40, value: u.name, autocomplete: 'name' })),
+    field('Hakkında', h('textarea', { name: 'bio', maxlength: 160, rows: 3 }, u.bio)),
+  ], 'Kaydet', async (f) => {
+    me = await api('PATCH', '/me', { ...Object.fromEntries(f), ...(photo && { avatar: photo }) });
+    pages.clear(); toast('Profilin güncellendi.'); go(`/u/${me.username}`, true);
+  }));
+}
+
+function lookSettings() {
   const choice = (key, name, value, label, extra) => h('label', { class: `opt ${name}`, ...extra }, h('input', { type: 'radio', name, value, checked: stored(key) === value,
-    onchange: () => { store(key, value); setLook(name, value); } }), h('span', {}, label));
-  return h('div', {}, topbar('Ayarlar'), h('div', { class: 'pad stack' },
-    h('fieldset', {}, h('legend', {}, 'Görünüm'), h('div', { class: 'opts' }, LOOKS.map(([v, l]) => choice('gorunum', 'look', v, l)))),
-    h('fieldset', {}, h('legend', {}, 'Mürekkep rengi'), h('div', { class: 'opts inks' }, INKS.map(([v, l]) => choice('murekkep', 'ink', v, l, { 'data-ink': v || 'kirmizi' })))),
-    h('h2', {}, 'Profil'),
-    form({ class: 'stack' }, [
-      h('div', { class: 'row' }, pic, h('label', { class: 'btn alt small file' }, 'Fotoğrafı değiştir', h('input', { type: 'file', accept: 'image/*', onchange: async (e) => {
-        if (!e.target.files[0]) return;
-        try { photo = await fileToJpeg(e.target.files[0], 1, 480); pic.replaceChildren(avatar({ avatar: photo }, 'big')); } catch (err) { toast(err.message); }
-      } }))),
-      field('Ad', h('input', { name: 'name', maxlength: 40, value: u.name, autocomplete: 'name' })),
-      field('Hakkında', h('textarea', { name: 'bio', maxlength: 160, rows: 3 }, u.bio)),
-    ], 'Kaydet', async (f) => {
-      me = await api('PATCH', '/me', { ...Object.fromEntries(f), ...(photo && { avatar: photo }) });
-      pages.clear(); toast('Profilin güncellendi.'); go(`/u/${me.username}`, true);
-    }),
-    h('h2', {}, 'Bildirimler'), await pushControl(),
-    !demo && h('h2', {}, 'E-posta'), !demo && h('p', { class: 'soft' }, u.email ? `${u.email}. Şifreni unutursan bağlantı buraya gelir.` : 'Kayıtlı e-postan yok. Şifreni unutursan hesabına dönebilmek için ekle.'),
-    !demo && h('button', { class: 'btn alt', onclick: () => sheet('E-posta adresin', (close) => form({ class: 'stack' }, [
-      field('Yeni e-posta', h('input', { name: 'email', type: 'email', required: true, maxlength: 200, autocomplete: 'email' })), field('Şifren', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' }))],
-    'Kaydet', async (f) => { me = await api('PATCH', '/me', Object.fromEntries(f)); close(); route(); toast('E-postan güncellendi.'); })) }, u.email ? 'E-postayı değiştir' : 'E-posta ekle'),
-    h('h2', {}, 'Engellenenler'), blocked.length ? h('ul', { class: 'list' }, blocked.map((b) => { const li = h('li', { class: 'row' }, avatar(b), h('b', { class: 'grow' }, b.username),
-      h('button', { class: 'btn alt small', onclick: act(async () => { await api('DELETE', `/users/${b.username}/block`); pages.clear(); li.remove(); toast('Engel kaldırıldı.'); }) }, 'Engeli kaldır')); return li; }))
-      : h('p', { class: 'soft' }, 'Kimseyi engellemedin.'),
-    h('h2', {}, 'Hesap'), h('div', { class: 'row' }, legalLink('kosullar', 'Kullanım koşulları'), legalLink('kvkk', 'KVKK aydınlatma metni')),
-    h('button', { class: 'btn alt', onclick: act(async () => { await push.disable().catch(() => {}); await api('POST', '/logout'); me = null; go('/', true); }) }, 'Çıkış yap'),
-    h('button', { class: 'link danger', onclick: () => sheet('Hesabın silinsin mi?', (close) => form({ class: 'stack' }, [
-      h('p', { class: 'soft' }, 'Fotoğrafların, yorumların ve takipçilerin kalıcı olarak silinir. Bu işlem geri alınamaz.'),
-      !demo && field('Şifren', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })),
-    ], 'Hesabımı sil', async (f) => { await api('DELETE', '/me', Object.fromEntries(f)); close(); me = null; go('/', true); toast('Hesabın silindi.'); })) }, 'Hesabı sil')));
+    onchange: () => { store(key, value); setLook(name, value); pages.clear(); } }), h('span', {}, label));
+  return settingsPage('Görünüm',
+    h('div', { class: 'sample', 'aria-hidden': 'true' }, postmark({ name: 'Kız Kulesi', city: 'İstanbul' }, Date.now())),
+    h('fieldset', {}, h('legend', {}, 'Tema'), h('div', { class: 'opts' }, LOOKS.map(([v, l]) => choice('gorunum', 'look', v, l)))),
+    h('fieldset', {}, h('legend', {}, 'Mürekkep rengi'), h('div', { class: 'opts inks' }, INKS.map(([v, l]) => choice('murekkep', 'ink', v, l, { 'data-ink': v || 'kirmizi' })))));
+}
+
+const pushSettings = async () => settingsPage('Bildirimler', await pushControl());
+
+async function mailSettings() {
+  const u = await api('GET', '/me');
+  return settingsPage('E-posta', h('p', { class: 'soft' }, u.email ? ['Kayıtlı adresin ', h('b', {}, u.email), '. Şifreni unutursan bağlantı buraya gelir.'] : 'Kayıtlı e-postan yok. Şifreni unutursan hesabına dönebilmek için ekle.'),
+    form({ class: 'stack' }, [field('Yeni e-posta', h('input', { name: 'email', type: 'email', required: true, maxlength: 200, autocomplete: 'email' })),
+      field('Şifren', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' }))], 'Kaydet', async (f) => {
+      me = await api('PATCH', '/me', Object.fromEntries(f)); pages.clear(); toast('E-postan güncellendi.'); goBack();
+    }));
+}
+
+async function blockedSettings() {
+  const blocked = await api('GET', '/me/blocked');
+  return settingsPage('Engellenenler', h('p', { class: 'soft' }, blocked.length ? 'Bu kişilerle birbirinizin profilini, paylaşımlarını ve yorumlarını göremezsiniz.' : 'Kimseyi engellemedin.'),
+    h('ul', { class: 'list' }, blocked.map((b) => { const li = h('li', { class: 'row' }, avatar(b), h('b', { class: 'grow' }, b.username),
+      h('button', { class: 'btn alt small', onclick: act(async () => { await api('DELETE', `/users/${b.username}/block`); pages.clear(); li.remove(); toast('Engel kaldırıldı.'); }) }, 'Engeli kaldır')); return li; })));
 }
 
 async function postPage(id) {
@@ -1004,7 +1041,9 @@ function capture() {
 
 // ---- Yönlendirme ----
 const ROUTES = [
-  [/^\/$/, feed, 'Damga'], [/^\/kesfet$/, explore, 'Keşfet'], [/^\/cek$/, capture, 'Fotoğraf çek'], [/^\/bildirimler$/, notificationsPage, 'Bildirimler'], [/^\/ayarlar$/, settings, 'Ayarlar'], [/^\/ozet\/(\d{4})$/, recapPage, 'Yıl özeti'], [/^\/rota\/([a-z0-9_.]+)$/, tourPage, 'Rota'], [/^\/pasaport\/(\d{4})$/, posterPage, 'Basılacak pasaport'],
+  [/^\/$/, feed, 'Damga'], [/^\/kesfet$/, explore, 'Keşfet'], [/^\/cek$/, capture, 'Fotoğraf çek'], [/^\/bildirimler$/, notificationsPage, 'Bildirimler'], [/^\/ayarlar$/, settings, 'Ayarlar'], [/^\/ayarlar\/profil$/, profileSettings, 'Profili düzenle'], [/^\/ayarlar\/gorunum$/, lookSettings, 'Görünüm'],
+  [/^\/ayarlar\/bildirimler$/, pushSettings, 'Bildirimler'], [/^\/ayarlar\/eposta$/, mailSettings, 'E-posta'], [/^\/ayarlar\/engellenenler$/, blockedSettings, 'Engellenenler'],
+  [/^\/ozet\/(\d{4})$/, recapPage, 'Yıl özeti'], [/^\/rota\/([a-z0-9_.]+)$/, tourPage, 'Rota'], [/^\/pasaport\/(\d{4})$/, posterPage, 'Basılacak pasaport'],
   [/^\/davet\/([a-z0-9_.]+)$/, profile, 'Profil'], [/^\/hosgeldin$/, hello, 'Hoş geldin'], [/^\/kvkk$/, legalPage('kvkk'), 'KVKK'], [/^\/kosullar$/, legalPage('kosullar'), 'Kullanım koşulları'],
   [/^\/sifre$/, forgotPage, 'Şifremi unuttum'], [/^\/sifre\/([\w-]+)$/, resetPage, 'Yeni şifre'],
   [/^\/u\/([a-z0-9_.]+)$/, profile, 'Profil'], [/^\/d\/(\d+)$/, postPage, 'Damga'], [/^\/m\/(\d+)$/, placePage, 'Mekan'],
