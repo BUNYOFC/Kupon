@@ -50,13 +50,23 @@ Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, verit
   her zaman açılır; yalnızca kişinin kendisi görür.
 - **Bir yıl önce bugün:** Önceki yıllarda aynı gün basılan damgalar akışın başında gösterilir.
 
+- **Karşılama:** Yeni hesap `/hosgeldin` adımlarından geçer: fotoğraf, takip, bildirim izni, ilk damga. Hepsi geçilebilir.
+- **Yanıtlar** tek düzeydir; bir yanıta verilen yanıt aynı zincire eklenir.
+- **Birlikte gidilenler:** Yalnızca takipleşilen kişiler eklenir (en fazla 10); etiketlenen kendini çıkarabilir.
+- **Düzenleme:** Yalnızca açıklama ve kişiler değişir. Fotoğraf, mekan ve tarih değişmez.
+
 ## Yayına almadan önce
 
 - Nominatim'in ortak sunucusu saniyede 1 istekle sınırlıdır ve kaynak gösterimi
   (© OpenStreetMap katkıcıları) ister. Kullanıcı artınca ücretli ya da kendi sunucuna geç.
-- Şifre sıfırlama yok; bunun için e-posta gönderimi eklenmeli.
 - Şikâyetler kendiliğinden işlenmez, birinin düzenli bakması gerekir (aşağıya bak).
-- KVKK aydınlatma metni gerekir.
+- **Yasal metinler taslaktır.** `public/legal.js` başındaki `OWNER` alanını (ad, adres, e-posta) doldur ve metinleri
+  bir hukukçuya okut. Doldurulana kadar sayfalarda "Taslak" uyarısı görünür.
+- **E-posta:** Şifre yenileme için [Resend](https://resend.com) hesabı aç, alan adını doğrula ve sunucuya üç ayar ver:
+  `RESEND_API_KEY`, `MAIL_FROM` (ör. `Damga <merhaba@alanadin.com>`), `PUBLIC_URL` (ör. `https://alanadin.com`, sonda `/` yok).
+  Ayarlar yoksa "Şifremi unuttum" bunu açıkça söyler. Başka servis kullanacaksan yalnızca `mail.js` değişir.
+- **Anlık bildirim:** Ek hesap gerekmez, yalnızca https ister. Anahtar ilk açılışta `DATA_DIR/push-key.json` olarak
+  üretilir; yedekle, silinirse herkesin yeniden izin vermesi gerekir. iPhone'da uygulama ana ekrana eklenmiş olmalıdır.
 
 ## Şikâyetler
 

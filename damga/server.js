@@ -5,6 +5,8 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'no
 import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { recognize } from './places.js';
+import { mailerFromEnv } from './mail.js';
+import { createPush, validSubscription } from './push.js';
 import { tale, addStories } from './stories.js';
 import { texts } from './wiki-stories.js';
 import { landmarks } from './landmarks.js';
@@ -79,6 +81,27 @@ CREATE TABLE reports (
 PRAGMA user_version = 2;
 `;
 const MARKS = 'ALTER TABLE places ADD COLUMN mark TEXT; PRAGMA user_version = 3;';
+// Sürüm 4: e-posta, şifre sıfırlama, anlık bildirim, yanıtlar, yorum beğenisi, birlikte gidilenler
+const TOGETHER = `
+ALTER TABLE users ADD COLUMN email TEXT;
+ALTER TABLE users ADD COLUMN terms_at INTEGER;
+ALTER TABLE posts ADD COLUMN edited_at INTEGER;
+ALTER TABLE comments ADD COLUMN parent_id INTEGER REFERENCES comments ON DELETE CASCADE;
+CREATE INDEX comments_parent ON comments(parent_id);
+CREATE INDEX users_email ON users(email);
+CREATE TABLE comment_likes (
+  comment_id INTEGER NOT NULL REFERENCES comments ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, PRIMARY KEY (comment_id, user_id));
+CREATE TABLE post_people (
+  post_id INTEGER NOT NULL REFERENCES posts ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, PRIMARY KEY (post_id, user_id));
+CREATE TABLE resets (
+  token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, expires_at INTEGER NOT NULL);
+CREATE TABLE push_devices (
+  endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, p256dh TEXT NOT NULL, auth TEXT NOT NULL);
+CREATE INDEX push_devices_user ON push_devices(user_id);
+PRAGMA user_version = 4;
+`;
 const REASONS = ['spam', 'taciz', 'uygunsuz', 'gizlilik', 'diger'];
 
 async function hashPassword(pw) {
@@ -98,6 +121,15 @@ function text(value, max, label) {
   return s;
 }
 
+function readEmail(value) {
+  const s = text(value, 200, 'E-posta').toLowerCase();
+  return /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;".]{2,}$/.test(s) ? s : fail(400, 'Geçerli bir e-posta adresi yaz.');
+}
+function readPassword(value) {
+  return typeof value === 'string' && value.length >= 8 && value.length <= 200 ? value : fail(400, 'Şifre en az 8 karakter olmalı.');
+}
+const mentions = (s) => new Set([...s.toLowerCase().matchAll(/@([a-z0-9_.]*[a-z0-9_])/g)].map((m) => m[1]));
+
 function readPoint(b) {
   const { lat, lng, accuracy } = b;
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
@@ -112,13 +144,15 @@ function readTimeZone(tz) {
 
 addStories(texts);
 
-export function createApp({ dataDir, recognizer = recognize }) {
+export function createApp({ dataDir, recognizer = recognize, mailer = mailerFromEnv(), publicUrl = process.env.PUBLIC_URL, pusher }) {
   const photoDir = path.join(dataDir, 'photos');
   fs.mkdirSync(photoDir, { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'damga.db'));
   db.exec(SCHEMA);
   if (db.prepare('PRAGMA user_version').get().user_version < 2) db.exec(`BEGIN; ${SOCIAL} COMMIT;`);
   if (db.prepare('PRAGMA user_version').get().user_version < 3) db.exec(`BEGIN; ${MARKS} COMMIT;`);
+  if (db.prepare('PRAGMA user_version').get().user_version < 4) db.exec(`BEGIN; ${TOGETHER} COMMIT;`);
+  const push = pusher ?? createPush(path.join(dataDir, 'push-key.json'), publicUrl ?? 'https://damga.invalid');
   db.function('kucuk', { deterministic: true }, (v) => String(v ?? '').toLocaleLowerCase('tr'));
   const statements = new Map();
   const q = (sql) => {
@@ -126,6 +160,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
     return statements.get(sql);
   };
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  db.prepare('DELETE FROM resets WHERE expires_at < ?').run(Date.now());
   const attempts = new Map(); // başarısız giriş denemeleri
   const writes = new Map();   // kullanıcı başına dakikalık yazma sayısı
   setInterval(() => writes.clear(), 60e3).unref();
@@ -138,16 +173,18 @@ export function createApp({ dataDir, recognizer = recognize }) {
       pl.id AS placeId, pl.key AS placeKey, pl.name AS placeName, pl.district, pl.city, pl.kind, pl.mark,
       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes,
       (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS comments,
+      p.edited_at AS editedAt, (SELECT json_group_array(json_object('username', w.username, 'name', w.name, 'avatar', w.avatar))
+        FROM post_people pp JOIN users w ON w.id = pp.user_id WHERE pp.post_id = p.id AND ${visible('w.id')}) AS people,
       EXISTS (SELECT 1 FROM likes WHERE post_id = p.id AND user_id = :me) AS liked,
       EXISTS (SELECT 1 FROM saves WHERE post_id = p.id AND user_id = :me) AS saved
     FROM posts p JOIN users u ON u.id = p.user_id JOIN places pl ON pl.id = p.place_id`;
   const shapeUser = (u) => ({ username: u.username, name: u.name, avatar: u.avatar && `/photos/${u.avatar}` });
-  const shapeMe = (u) => ({ ...shapeUser(u), bio: u.bio });
+  const shapeMe = (u) => ({ ...shapeUser(u), bio: u.bio, email: u.email });
   const shapePost = (r) => ({
     id: r.id, photo: `/photos/${r.photo}`, note: r.note, takenAt: r.takenAt, tz: r.tz,
     user: shapeUser(r),
     place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, kind: r.kind, mark: r.mark, ...tale(r.placeKey) },
-    likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved,
+    likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved, edited: !!r.editedAt, people: JSON.parse(r.people).map(shapeUser),
   });
   const ownerOf = (postId) => q('SELECT user_id FROM posts WHERE id = ?').get(postId).user_id;
   const getPost = (id, me) => {
@@ -160,6 +197,43 @@ export function createApp({ dataDir, recognizer = recognize }) {
     if (userId === actorId) return;
     q('INSERT INTO notifications (user_id, actor_id, kind, post_id, comment_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(userId, actorId, kind, postId, commentId, Date.now());
+    pushTo(userId, actorId, kind, postId, commentId);
+  }
+  const SAY = { like: 'fotoğrafını beğendi', follow: 'seni takip etmeye başladı', invite: 'davetinle katıldı', comment: 'yorum yaptı', reply: 'yorumuna yanıt verdi',
+    mention: 'senden bahsetti', clike: 'yorumunu beğendi', with: 'seni bir damgaya etiketledi' };
+  function pushTo(userId, actorId, kind, postId, commentId) {
+    const devices = q('SELECT * FROM push_devices WHERE user_id = ?').all(userId);
+    if (!devices.length) return;
+    const { username } = q('SELECT username FROM users WHERE id = ?').get(actorId);
+    const body = commentId && kind !== 'clike' ? q('SELECT body FROM comments WHERE id = ?').get(commentId).body : '';
+    const message = { title: `${username} ${SAY[kind]}`, body: body.slice(0, 140), url: postId ? `/d/${postId}` : `/u/${username}` };
+    for (const d of devices) {
+      push.send(d, message).then((ok) => { if (!ok && db.isOpen) q('DELETE FROM push_devices WHERE endpoint = ?').run(d.endpoint); })
+        .catch((e) => console.warn('Bildirim gönderilemedi:', e.message));
+    }
+  }
+  /** Metinde adı geçenlere haber verir; `told` içindekiler zaten haberdardır. */
+  function notifyMentions(names, me, told, postId, commentId = null) {
+    for (const name of [...names].slice(0, 5)) {
+      const u = q(`SELECT id FROM users u WHERE username = :name AND ${visible('u.id')}`).get({ name, me: me.id });
+      if (u && !told.has(u.id)) notify(u.id, me.id, 'mention', postId, commentId);
+    }
+  }
+  /** Birlikte gidilenler: yalnızca takipleştiğin (tek yönlü de olur) kişiler eklenebilir. */
+  function readPeople(value, me) {
+    if (!Array.isArray(value) || value.length > 10) fail(400, 'En fazla 10 kişi ekleyebilirsin.');
+    return [...new Set(value)].map((name) => q(`SELECT u.id FROM users u WHERE u.username = :name AND u.id <> :me AND ${visible('u.id')} AND EXISTS
+      (SELECT 1 FROM follows WHERE (follower_id = :me AND followed_id = u.id) OR (follower_id = u.id AND followed_id = :me))`)
+      .get({ name: String(name), me: me.id })?.id ?? fail(400, 'Yalnızca takipleştiğin kişileri ekleyebilirsin.'));
+  }
+  function setPeople(postId, me, ids) {
+    const old = q('SELECT user_id AS id FROM post_people WHERE post_id = ?').all(postId).map((r) => r.id);
+    for (const id of old) if (!ids.includes(id)) dropPerson(postId, id);
+    for (const id of ids) if (!old.includes(id)) { q('INSERT INTO post_people VALUES (?, ?)').run(postId, id); notify(id, me.id, 'with', postId); }
+  }
+  function dropPerson(postId, userId) {
+    q('DELETE FROM post_people WHERE post_id = ? AND user_id = ?').run(postId, userId);
+    q("DELETE FROM notifications WHERE kind = 'with' AND post_id = ? AND user_id = ?").run(postId, userId);
   }
   const unnotify = (actorId, kind, col, id) => q(`DELETE FROM notifications WHERE actor_id = ? AND kind = ? AND ${col} = ?`).run(actorId, kind, id);
   const LIST_USER = `SELECT u.username, u.name, u.avatar, u.bio,
@@ -242,10 +316,12 @@ export function createApp({ dataDir, recognizer = recognize }) {
       if (!/^[a-z0-9_.]{3,20}$/.test(username)) {
         fail(400, 'Kullanıcı adı 3–20 karakter olmalı; harf (a–z), rakam, nokta ve alt çizgi kullanılabilir.');
       }
-      if (typeof password !== 'string' || password.length < 8 || password.length > 200) fail(400, 'Şifre en az 8 karakter olmalı.');
+      const email = readEmail(ctx.body.email);
+      readPassword(password);
+      if (ctx.body.terms !== true) fail(400, 'Devam etmek için kullanım koşullarını kabul etmelisin.');
       const hash = await hashPassword(password);
-      const r = q('INSERT INTO users (username, password, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
-        .run(username, hash, Date.now());
+      const r = q('INSERT INTO users (username, password, email, terms_at, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+        .run(username, hash, email, Date.now(), Date.now());
       if (!r.changes) fail(409, 'Bu kullanıcı adı alınmış.');
       const id = Number(r.lastInsertRowid);
       // Davetle gelen kişi ile davet eden birbirini takip eder.
@@ -255,7 +331,42 @@ export function createApp({ dataDir, recognizer = recognize }) {
         notify(host.id, id, 'invite');
       }
       startSession(ctx, id);
-      return { username, name: '', bio: '', avatar: null };
+      return { username, name: '', bio: '', avatar: null, email };
+    }, true],
+    // Şifremi unuttum: hesabın var olup olmadığı yanıttan anlaşılmaz.
+    ['POST', '/api/forgot', ({ body }) => {
+      if (!mailer) fail(503, 'E-posta gönderimi henüz ayarlanmadı.');
+      const who = text(body.who, 200, 'Kullanıcı adı ya da e-posta').toLowerCase().replace(/^@/, '') || fail(400, 'Kullanıcı adını ya da e-postanı yaz.');
+      const now = Date.now();
+      const id = `sifre|${who}`;
+      if (attempts.size > 10000) attempts.clear();
+      let a = attempts.get(id);
+      if (!a || a.until < now) attempts.set(id, a = { count: 0, until: now + 60 * 60e3 });
+      if (++a.count > 3) fail(429, 'Çok fazla istek gönderildi. Bir saat sonra tekrar dene.');
+      const users = q('SELECT id, username, email FROM users WHERE email IS NOT NULL AND (username = ?1 OR email = ?1) LIMIT 5').all(who);
+      for (const u of users) {
+        const token = randomBytes(32).toString('base64url');
+        q('DELETE FROM resets WHERE user_id = ?').run(u.id);
+        q('INSERT INTO resets VALUES (?, ?, ?)').run(sha(token), u.id, now + 60 * 60e3);
+        mailer({ to: u.email, subject: 'Damga şifreni yenile',
+          text: `Merhaba ${u.username},\n\nYeni şifre belirlemek için bu bağlantıyı aç:\n${publicUrl}/sifre/${token}\n\nBağlantı bir saat geçerlidir ve bir kez kullanılabilir. Bu isteği sen yapmadıysan bu e-postayı yok say, şifren değişmez.\n\nDamga` })
+          .catch((e) => console.error(e.message));
+      }
+      return {};
+    }, true],
+    ['POST', '/api/reset', async (ctx) => {
+      const password = readPassword(ctx.body.password);
+      const token = sha(String(ctx.body.token ?? ''));
+      const find = () => q('SELECT u.* FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token = ? AND r.expires_at > ?').get(token, Date.now())
+        ?? fail(410, 'Bu bağlantının süresi dolmuş ya da daha önce kullanılmış. Yeni bir bağlantı iste.');
+      find();
+      const hash = await hashPassword(password);
+      const user = find(); // bağlantı bu sırada kullanılmış olabilir
+      q('DELETE FROM resets WHERE user_id = ?').run(user.id);
+      q('UPDATE users SET password = ? WHERE id = ?').run(hash, user.id);
+      q('DELETE FROM sessions WHERE user_id = ?').run(user.id); // eski şifreyle açılmış oturumlar kapanır
+      startSession(ctx, user.id);
+      return shapeMe(user);
     }, true],
     ['POST', '/api/login', async (ctx) => {
       const username = text(ctx.body.username, 40, 'Kullanıcı adı').toLowerCase();
@@ -282,7 +393,23 @@ export function createApp({ dataDir, recognizer = recognize }) {
       return {};
     }],
     ['GET', '/api/me', ({ me }) => shapeMe(me)],
+    ['GET', '/api/push', () => ({ key: push.publicKey })],
+    ['PUT', '/api/push', ({ me, body }) => {
+      if (!validSubscription(body)) fail(400, 'Bu tarayıcının bildirim servisi desteklenmiyor.');
+      q('INSERT INTO push_devices VALUES (?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth')
+        .run(body.endpoint, me.id, body.keys.p256dh, body.keys.auth);
+      q('DELETE FROM push_devices WHERE user_id = ?1 AND rowid NOT IN (SELECT rowid FROM push_devices WHERE user_id = ?1 ORDER BY rowid DESC LIMIT 10)').run(me.id);
+      return {};
+    }],
+    ['DELETE', '/api/push', ({ me, body }) => { q('DELETE FROM push_devices WHERE endpoint = ? AND user_id = ?').run(String(body.endpoint), me.id); return {}; }],
     ['PATCH', '/api/me', async ({ me, body }) => {
+      // E-posta hesabı geri almaya yarar; bu yüzden değiştirmek şifre ister.
+      if ('email' in body && body.email !== me.email) {
+        const email = readEmail(body.email);
+        if (typeof body.password !== 'string' || !(await checkPassword(body.password.slice(0, 200), me.password))) fail(403, 'Şifre yanlış.');
+        q('UPDATE users SET email = ? WHERE id = ?').run(email, me.id);
+        q('DELETE FROM resets WHERE user_id = ?').run(me.id);
+      }
       if ('name' in body) q('UPDATE users SET name = ? WHERE id = ?').run(text(body.name, 40, 'Ad'), me.id);
       if ('bio' in body) q('UPDATE users SET bio = ? WHERE id = ?').run(text(body.bio, 160, 'Hakkında'), me.id);
       if ('avatar' in body) {
@@ -322,6 +449,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
     ['POST', '/api/nearby', ({ body }) => recognizer(readPoint(body))],
     ['POST', '/api/posts', async ({ me, body }) => {
       const note = text(body.note, 300, 'Not');
+      const people = readPeople(body.people ?? [], me);
       const place = await resolvePlace(body);
       // Çekim saati cihazdan gelir; son bir saat dışındaysa sunucu saati kullanılır.
       const now = Date.now();
@@ -337,6 +465,8 @@ export function createApp({ dataDir, recognizer = recognize }) {
         const had = new Set(completed(visitsOf(me.id)).map((t) => t.slug));
         const r = q('INSERT INTO posts (user_id, place_id, photo, note, taken_at, tz, hour) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(me.id, placeId, file, note, takenAt, tz, hour);
+        setPeople(r.lastInsertRowid, me, people);
+        notifyMentions(mentions(note), me, new Set(people), r.lastInsertRowid);
         return { ...getPost(r.lastInsertRowid, me), first, completed: completed(visitsOf(me.id)).filter((t) => !had.has(t.slug)) };
       } catch (e) { await removePhoto(file); throw e; }
     }],
@@ -367,6 +497,22 @@ export function createApp({ dataDir, recognizer = recognize }) {
       return { ...r, best: getPost(bestId, me) };
     }],
     ['GET', '/api/posts/:id', ({ me, params }) => getPost(params.id, me)],
+    ['PATCH', '/api/posts/:id', ({ me, params, body }) => {
+      const p = q('SELECT note FROM posts WHERE id = ? AND user_id = ?').get(params.id, me.id) ?? fail(404, 'Bu damga bulunamadı.');
+      const people = 'people' in body ? readPeople(body.people, me) : null;
+      if ('note' in body) {
+        const note = text(body.note, 300, 'Açıklama');
+        if (note !== p.note) {
+          q('UPDATE posts SET note = ?, edited_at = ? WHERE id = ?').run(note, Date.now(), params.id);
+          const before = mentions(p.note);
+          notifyMentions([...mentions(note)].filter((n) => !before.has(n)), me, new Set(people ?? []), params.id);
+        }
+      }
+      if (people) setPeople(params.id, me, people);
+      return getPost(params.id, me);
+    }],
+    // Etiketlenen kişi kendini çıkarabilir.
+    ['DELETE', '/api/posts/:id/with', ({ me, params }) => { dropPerson(params.id, me.id); return getPost(params.id, me); }],
     ['DELETE', '/api/posts/:id', async ({ me, params }) => {
       const p = q('SELECT photo FROM posts WHERE id = ? AND user_id = ?').get(params.id, me.id) ?? fail(404, 'Bu damga bulunamadı.');
       q('UPDATE users SET avatar = NULL WHERE avatar = ?').run(p.photo);
@@ -396,25 +542,39 @@ export function createApp({ dataDir, recognizer = recognize }) {
     }],
     ['GET', '/api/posts/:id/comments', ({ me, params }) => {
       getPost(params.id, me);
-      return q(`SELECT c.id, c.body, c.created_at AS createdAt, u.username, u.name, u.avatar,
+      return q(`SELECT c.id, c.body, c.created_at AS createdAt, c.parent_id AS parentId, u.username, u.name, u.avatar,
+          (SELECT COUNT(*) FROM comment_likes WHERE comment_id = c.id) AS likes, EXISTS (SELECT 1 FROM comment_likes WHERE comment_id = c.id AND user_id = :me) AS liked,
           c.user_id = :me AS mine, (c.user_id = :me OR p.user_id = :me) AS canDelete
         FROM comments c JOIN users u ON u.id = c.user_id JOIN posts p ON p.id = c.post_id
         WHERE c.post_id = :id AND ${visible('c.user_id')} ORDER BY c.id LIMIT 500`).all({ me: me.id, id: params.id })
-        .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, user: shapeUser(c), mine: !!c.mine, canDelete: !!c.canDelete }));
+        .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, parentId: c.parentId, likes: c.likes, liked: !!c.liked, user: shapeUser(c), mine: !!c.mine, canDelete: !!c.canDelete }));
     }],
     ['POST', '/api/posts/:id/comments', ({ me, params, body }) => {
       getPost(params.id, me);
       const t = text(body.body, 500, 'Yorum') || fail(400, 'Boş yorum gönderilemez.');
-      const r = q('INSERT INTO comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)').run(params.id, me.id, t, Date.now());
+      // Yanıtlar tek düzeydir: bir yanıta verilen yanıt aynı zincire eklenir.
+      const target = body.replyTo == null ? null : q(`SELECT c.id, c.parent_id AS parentId, c.user_id AS userId FROM comments c
+        WHERE c.id = :id AND c.post_id = :post AND ${visible('c.user_id')}`).get({ id: Number(body.replyTo) || 0, post: params.id, me: me.id }) ?? fail(404, 'Yanıtladığın yorum silinmiş.');
+      const r = q('INSERT INTO comments (post_id, user_id, body, created_at, parent_id) VALUES (?, ?, ?, ?, ?)')
+        .run(params.id, me.id, t, Date.now(), target && (target.parentId ?? target.id));
       const id = Number(r.lastInsertRowid);
       const owner = ownerOf(params.id);
-      notify(owner, me.id, 'comment', params.id, id);
-      const names = new Set([...t.toLowerCase().matchAll(/@([a-z0-9_.]*[a-z0-9_])/g)].map((m) => m[1]));
-      for (const name of [...names].slice(0, 5)) {
-        const u = q(`SELECT id FROM users u WHERE username = :name AND ${visible('u.id')}`).get({ name, me: me.id });
-        if (u && u.id !== owner) notify(u.id, me.id, 'mention', params.id, id);
-      }
+      if (target) notify(target.userId, me.id, 'reply', params.id, id);
+      if (target?.userId !== owner) notify(owner, me.id, 'comment', params.id, id);
+      notifyMentions(mentions(t), me, new Set([owner, target?.userId]), params.id, id);
       return { id };
+    }],
+    ['PUT', '/api/comments/:id/like', ({ me, params }) => {
+      const c = q(`SELECT post_id AS postId, user_id AS userId FROM comments c WHERE id = :id AND ${visible('c.user_id')}`).get({ id: params.id, me: me.id }) ?? fail(404, 'Yorum bulunamadı.');
+      getPost(c.postId, me);
+      const r = q('INSERT INTO comment_likes VALUES (?, ?) ON CONFLICT DO NOTHING').run(params.id, me.id);
+      if (r.changes) notify(c.userId, me.id, 'clike', c.postId, params.id);
+      return {};
+    }],
+    ['DELETE', '/api/comments/:id/like', ({ me, params }) => {
+      q('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').run(params.id, me.id);
+      unnotify(me.id, 'clike', 'comment_id', params.id);
+      return {};
     }],
     ['DELETE', '/api/comments/:id', ({ me, params }) => {
       const r = q(`DELETE FROM comments WHERE id = :id AND (user_id = :me OR post_id IN
@@ -454,7 +614,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
         FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = ? GROUP BY pl.id ORDER BY firstAt DESC LIMIT 200`).all(u.id);
       const provinces = q(`SELECT DISTINCT pl.city FROM posts p JOIN places pl ON pl.id = p.place_id
         WHERE p.user_id = ? AND pl.city IS NOT NULL`).all(u.id).map((r) => r.city);
-      return { ...shapeMe(u), createdAt: u.created_at, badges: list, places, provinces, tours: completed(visitsOf(u.id)),
+      return { ...shapeUser(u), bio: u.bio, createdAt: u.created_at, badges: list, places, provinces, tours: completed(visitsOf(u.id)),
         stats: { ...stats, followers: count('followed_id'), following: count('follower_id') },
         following: !!q('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(me.id, u.id),
         followsMe: !!q('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(u.id, me.id) };

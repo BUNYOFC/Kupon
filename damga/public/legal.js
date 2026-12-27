@@ -1,0 +1,48 @@
+// Yasal metinler. TASLAKTIR: yayından önce OWNER doldurulmalı ve metinler bir hukukçuya okutulmalıdır.
+export const OWNER = { name: '', address: '', email: '' };
+const who = OWNER.name || '[işletenin adı ya da unvanı]';
+const mail = OWNER.email || '[iletişim e-postası]';
+const address = OWNER.address || '[açık adres]';
+export const draft = !(OWNER.name && OWNER.address && OWNER.email);
+export const UPDATED = '27 Aralık 2026';
+
+/** [başlık, paragraf ya da madde listesi…] */
+export const LEGAL = {
+  kvkk: ['KVKK aydınlatma metni', [
+    ['Veri sorumlusu', `Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu’nun 10. maddesi gereğince ${who} (${address}) tarafından hazırlanmıştır.`],
+    ['Hangi verileri işliyoruz?', [
+      'Hesap: kullanıcı adı, e-posta, şifrenin geri çevrilemeyen özeti; istersen ad, profil fotoğrafı ve hakkında yazısı.',
+      'Paylaşımlar: fotoğraf, açıklama, mekanın adı, ilçesi ve ili, çekim tarihi ve saati, birlikte gittiğin kişiler.',
+      'Etkileşimler: takip, beğeni, yorum, kaydetme, engelleme ve şikâyetler.',
+      'Konum: fotoğraf çekerken, yalnızca mekanı bulmak için. Koordinatların kaydedilmez; paylaştığın mekanın adı kaydedilir.',
+      'Teknik veriler: oturum çerezi, bildirimlere izin verirsen cihazının bildirim adresi, kötüye kullanımı önlemek için kısa süre bellekte tutulan IP adresi.',
+    ]],
+    ['Neden ve hangi sebebe dayanarak?', [
+      'Hesabını açmak, paylaşımlarını göstermek ve uygulamayı çalıştırmak: sözleşmenin kurulması ve ifası (m. 5/2-c).',
+      'Hesap güvenliği, kötüye kullanımın önlenmesi ve şikâyetlerin incelenmesi: meşru menfaat (m. 5/2-f).',
+      'Yetkili makamların taleplerini karşılamak: hukuki yükümlülük (m. 5/2-ç).',
+      'Kamera, konum ve bildirim: yalnızca cihazında izin verirsen. İzni cihaz ayarlarından her zaman geri alabilirsin.',
+    ]],
+    ['Kimlere aktarılır?', [
+      'Paylaşımların ve profilin uygulamanın diğer üyelerine görünür.',
+      'Mekan adını bulmak için yaklaşık 10 metreye yuvarlanan koordinat, kimliğin olmadan OpenStreetMap adres servisine (yurt dışı) gönderilir.',
+      'Şifre yenileme e-postası için e-posta adresin e-posta hizmet sağlayıcımıza (yurt dışı) iletilir.',
+      'Bildirimlere izin verdiysen içerik, şifrelenmiş olarak tarayıcının bildirim servisinden (Google, Apple, Mozilla ya da Microsoft; yurt dışı) geçer.',
+      'Verilerin barındırma hizmeti aldığımız şirketin sunucularında saklanır. Verilerini satmayız, reklam için kullanmayız.',
+    ]],
+    ['Ne kadar saklanır?', 'Verilerin hesabın açık olduğu sürece saklanır. Ayarlar’dan hesabını sildiğinde profilin, fotoğrafların, yorumların ve beğenilerin silinir. Oturumlar 60 gün, şifre yenileme bağlantıları 1 saat geçerlidir. Kanunun saklamamızı zorunlu kıldığı kayıtlar bu sürelerin dışındadır.'],
+    ['Çerezler', 'Yalnızca oturumunu açık tutan zorunlu bir çerez kullanılır. Reklam ya da izleme çerezi yoktur. Tema seçimin gibi tercihler yalnızca kendi cihazında durur.'],
+    ['Hakların', `Kanun’un 11. maddesine göre verilerinin işlenip işlenmediğini öğrenme, bilgi isteme, aktarıldığı kişileri bilme, düzeltilmesini ya da silinmesini isteme, bu işlemlerin aktarılan kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine çıkan sonuca itiraz etme ve zararının giderilmesini isteme hakların vardır. Başvurunu ${mail} adresine gönderebilirsin; en geç 30 gün içinde yanıtlanır. Yanıtı yetersiz bulursan Kişisel Verileri Koruma Kurulu’na şikâyette bulunabilirsin.`],
+  ]],
+  kosullar: ['Kullanım koşulları', [
+    ['Taraflar', `Damga, ${who} tarafından işletilir. Hesap açarak bu koşulları kabul edersin.`],
+    ['Hesabın', ['Uygulamayı kullanmak için en az 13 yaşında olmalısın. 18 yaşından küçüksen velinin izni gerekir.', 'Şifreni kimseyle paylaşma; hesabından yapılan işlemlerden sen sorumlusun.', 'Başkasının yerine geçen ya da yanıltıcı hesap açılamaz.']],
+    ['Paylaştıkların', ['Fotoğrafların ve yazıların senindir. Bunları uygulamada göstermemiz, küçültmemiz ve saklamamız için bize ücretsiz ve sınırlı bir izin verirsin; içeriği sildiğinde bu izin biter.', 'Yalnızca kendi çektiğin fotoğrafları paylaş. Tanınabilir kişileri paylaşırken izinlerini al.', 'Fotoğraf çekmenin yasak olduğu yerlerde, özellikle askeri bölgelerde çekim yapma.']],
+    ['Yasak olanlar', ['Taciz, tehdit, nefret söylemi, ayrımcılık', 'Çıplaklık, şiddet, yasa dışı içerik', 'Başkasının özel hayatını, ev adresini ya da kimlik bilgilerini yayınlamak', 'İstenmeyen reklam, sahte etkileşim, otomatik araçlarla kullanım']],
+    ['Kurala uyulmazsa', 'Şikâyet edilen içerik incelenir; koşullara aykırı içerik kaldırılabilir, tekrarında hesap kapatılabilir.'],
+    ['Mekan bilgileri', 'Mekan adları ve tanıtımlar açık kaynaklardan (Wikidata, Vikipedi, OpenStreetMap) gelir ve hatalı olabilir. Gezerken kendi güvenliğini ve yerel kuralları gözet.'],
+    ['Sorumluluk', 'Uygulama ücretsiz ve olduğu gibi sunulur; kesintisiz çalışacağı garanti edilmez. Bu madde, tüketici olarak kanundan doğan haklarını sınırlamaz.'],
+    ['Hesabı kapatmak', 'Hesabını istediğin zaman Ayarlar’dan silebilirsin.'],
+    ['Değişiklik ve uyuşmazlık', `Koşullar değişirse uygulamada duyurulur. Türk hukuku uygulanır. Sorularını ${mail} adresine yazabilirsin.`],
+  ]],
+};

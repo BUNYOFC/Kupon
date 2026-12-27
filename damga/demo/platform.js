@@ -8,7 +8,7 @@ import { tale, addStories } from './stories.js';
 import { seed } from './seed.js';
 
 export const demo = true;
-const KEY = 'damga-deneme-6';
+const KEY = 'damga-deneme-7';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
@@ -36,7 +36,7 @@ const findUser = (n) => (D.users[n] && !blocked(n) ? n : fail('Böyle bir kullan
 const visible = () => D.posts.filter((p) => !blocked(p.user));
 const findPost = (id) => visible().find((p) => p.id === id) ?? fail('Bu damga bulunamadı.');
 const commentsOf = (id) => D.comments.filter((c) => c.post === id && !blocked(c.user));
-const shape = (p) => ({ id: p.id, photo: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], ...tale(p.place) },
+const shape = (p) => ({ id: p.id, photo: p.photo, note: p.note, takenAt: p.takenAt, tz: p.tz, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], ...tale(p.place) }, edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
   likes: p.likes, liked: !!p.liked, saved: !!p.saved, comments: commentsOf(p.id).length });
 
 function placeFor(b) {
@@ -107,7 +107,8 @@ const ROUTES = {
         D.notes.unshift({ id: ++D.next, kind: 'follow', user: who, createdAt: Date.now() + i });
       }
     }
-    D.me = n; return mine();
+    const returning = !!D.users[n].welcomed; D.users[n].welcomed = true;
+    D.me = n; return { ...mine(), returning };
   },
   'GET /memories': () => {
     const day = (t) => new Date(t).toLocaleDateString('en-CA');
@@ -133,7 +134,7 @@ const ROUTES = {
     return { posts: ps.map(shape), more: false };
   },
   'POST /posts': (_, b) => {
-    const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0 };
+    const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0, people: b.people };
     const first = !p.place.startsWith('area:') && !D.posts.some((x) => x.place === p.place);
     const had = new Set(completed(visitsOf(D.me)).map((t) => t.slug));
     D.posts.unshift(p);
@@ -145,17 +146,28 @@ const ROUTES = {
     return { ...r, best: shape(findPost(bestId)) };
   },
   'GET /posts/:': (id) => shape(findPost(+id)),
+  'PATCH /posts/:': (id, b) => {
+    const p = findPost(+id); const note = b.note.trim();
+    if (note !== p.note) { p.note = note; p.edited = true; }
+    p.people = b.people; return shape(p);
+  },
+  'DELETE /posts/:/with': (id) => { const p = findPost(+id); p.people = p.people.filter((n) => n !== D.me); return shape(p); },
   'DELETE /posts/:': (id) => { D.posts = D.posts.filter((p) => p.id !== +id); D.comments = D.comments.filter((c) => c.post !== +id); return {}; },
   'PUT /posts/:/like': (id) => setFlag(+id, 'liked', true),
   'DELETE /posts/:/like': (id) => setFlag(+id, 'liked', false),
   'PUT /posts/:/save': (id) => setFlag(+id, 'saved', true),
   'DELETE /posts/:/save': (id) => setFlag(+id, 'saved', false),
-  'GET /posts/:/comments': (id) => commentsOf(+id).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, user: user(c.user), mine: c.user === D.me, canDelete: c.user === D.me || findPost(+id).user === D.me })),
+  'GET /posts/:/comments': (id) => commentsOf(+id).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, parentId: c.parentId ?? null, likes: c.likes ?? 0, liked: !!c.liked, user: user(c.user), mine: c.user === D.me, canDelete: c.user === D.me || findPost(+id).user === D.me })),
   'POST /posts/:/comments': (id, b) => {
     if (!b.body.trim()) fail('Boş yorum gönderilemez.');
-    D.comments.push({ id: ++D.next, post: +id, user: D.me, body: b.body.trim(), createdAt: Date.now() }); return {};
+    const to = D.comments.find((c) => c.id === b.replyTo);
+    D.comments.push({ id: ++D.next, post: +id, user: D.me, body: b.body.trim(), createdAt: Date.now(), parentId: to && (to.parentId ?? to.id) }); return {};
   },
-  'DELETE /comments/:': (id) => { D.comments = D.comments.filter((c) => c.id !== +id); return {}; },
+  'DELETE /comments/:': (id) => { D.comments = D.comments.filter((c) => c.id !== +id && c.parentId !== +id); return {}; },
+  'PUT /comments/:/like': (id) => { const c = D.comments.find((x) => x.id === +id); if (!c.liked) { c.liked = true; c.likes = (c.likes ?? 0) + 1; } return {}; },
+  'DELETE /comments/:/like': (id) => { const c = D.comments.find((x) => x.id === +id); if (c.liked) { c.liked = false; c.likes--; } return {}; },
+  'POST /forgot': () => ({}),
+  'POST /reset': () => ({}),
   'GET /users': (_, __, q) => {
     const s = tr(q.get('q').replace(/^@/, ''));
     return Object.keys(D.users).filter((n) => !blocked(n) && (n.includes(s) || tr(D.users[n].name).includes(s))).map(listed);
@@ -215,6 +227,7 @@ export async function api(method, url, body = {}) {
   if (method !== 'GET') save();
   return out;
 }
+export const push = { state: async () => 'demo', enable: async () => {}, disable: async () => {} };
 export const currentUser = async () => (D.me ? mine() : null);
 
 let spot = 'landmark:kiz-kulesi';

@@ -8,8 +8,8 @@ export function seed(landmarks) {
   const places = Object.fromEntries(landmarks.map((l, i) => [l.key, { id: i + 1, name: l.name, district: l.district, city: l.city, kind: 'landmark' }]));
   places.istiklal = { id: 91, name: 'İstiklal Caddesi', district: 'Beyoğlu', city: 'İstanbul', kind: 'osm' };
   places.vapur = { id: 92, name: 'Karaköy İskelesi', district: 'Beyoğlu', city: 'İstanbul', kind: 'osm' };
-  const post = (id, u, place, photo, takenAt, likes, note) => ({ id, user: u, place: places[place] ? place : `landmark:${place}`, photo: `img/${photo}.jpg`, note, takenAt, tz: 'Europe/Istanbul', likes, credit: 'Unsplash' });
-  const comment = (id, p, u, createdAt, body) => ({ id, post: p, user: u, createdAt, body });
+  const post = (id, u, place, photo, takenAt, likes, note, people = []) => ({ id, people, user: u, place: places[place] ? place : `landmark:${place}`, photo: `img/${photo}.jpg`, note, takenAt, tz: 'Europe/Istanbul', likes, credit: 'Unsplash' });
+  const comment = (id, p, u, createdAt, body, likes = 0, parentId = null) => ({ id, post: p, user: u, createdAt, body, likes, parentId });
   return {
     me: null, next: 1000, seen: 0, blocks: [], notes: [], places,
     users: {
@@ -20,9 +20,9 @@ export function seed(landmarks) {
     },
     follows: [['mert34', 'elif_geziyor'], ['zeynepyolda', 'elif_geziyor'], ['can.deniz', 'elif_geziyor'], ['elif_geziyor', 'mert34'], ['zeynepyolda', 'mert34'], ['mert34', 'zeynepyolda'], ['elif_geziyor', 'can.deniz']],
     posts: [
-      post(109, 'elif_geziyor', 'kiz-kulesi', 'kiz-kulesi', at(1, 17, 58), 48, 'Salacak’ta hava kararmadan yetiştim. Çay da vardı, manzara da.'),
+      post(109, 'elif_geziyor', 'kiz-kulesi', 'kiz-kulesi', at(1, 17, 58), 48, 'Salacak’ta hava kararmadan yetiştim. Çay da vardı, manzara da.', ['zeynepyolda', 'mert34']),
       post(108, 'mert34', 'istiklal', 'istiklal', at(1, 14, 22), 31, 'Tünel’den Taksim’e bir tur daha. @zeynepyolda bekletme!'),
-      post(107, 'can.deniz', 'goreme', 'goreme-balon', at(3, 7, 41), 76, 'Alarm 05.00’te çaldı, değdi.'),
+      post(107, 'can.deniz', 'goreme', 'goreme-balon', at(3, 7, 41), 76, 'Alarm 05.00’te çaldı, değdi.', ['elif_geziyor']),
       post(106, 'zeynepyolda', 'vapur', 'vapur', at(4, 16, 5), 27, 'Martılara simit borcum var.'),
       post(105, 'elif_geziyor', 'suleymaniye-camii', 'suleymaniye', at(6, 17, 34), 39, 'Galata Köprüsü’nden, gökyüzü pembeyken.'),
       post(104, 'mert34', 'galata-kulesi', 'galata', at(8, 16, 12), 52, 'Kuşların en sevdiği köşe.'),
@@ -31,8 +31,8 @@ export function seed(landmarks) {
       post(101, 'zeynepyolda', 'sultanahmet-camii', 'sultanahmet-aksam', at(19, 17, 47), 45, 'Filtre yok, gerçekten bu renkti.'),
     ],
     comments: [
-      comment(1, 109, 'mert34', at(1, 18, 20), 'Hangi kafeden çektin?'), comment(2, 109, 'elif_geziyor', at(1, 18, 31), '@mert34 kafe değil, merdivenler. Erken git!'), comment(3, 109, 'zeynepyolda', at(1, 19, 2), 'Bu hafta ben de gidiyorum'),
-      comment(4, 108, 'zeynepyolda', at(1, 14, 40), 'Geldim geldim, köşedeyim'), comment(5, 107, 'elif_geziyor', at(3, 9, 15), 'Hangi tepeden bu?'), comment(6, 107, 'can.deniz', at(3, 10, 2), '@elif_geziyor Kızılçukur tarafı'),
+      comment(1, 109, 'mert34', at(1, 18, 20), 'Hangi kafeden çektin?', 2), comment(2, 109, 'elif_geziyor', at(1, 18, 31), '@mert34 kafe değil, merdivenler. Erken git!', 5, 1), comment(3, 109, 'zeynepyolda', at(1, 19, 2), 'Bu hafta ben de gidiyorum'),
+      comment(4, 108, 'zeynepyolda', at(1, 14, 40), 'Geldim geldim, köşedeyim'), comment(5, 107, 'elif_geziyor', at(3, 9, 15), 'Hangi tepeden bu?'), comment(6, 107, 'can.deniz', at(3, 10, 2), '@elif_geziyor Kızılçukur tarafı', 3, 5),
       comment(7, 104, 'elif_geziyor', at(8, 18, 0), 'Işık çok iyi'), comment(8, 101, 'can.deniz', at(19, 20, 12), 'Listeye ekledim'),
     ],
   };

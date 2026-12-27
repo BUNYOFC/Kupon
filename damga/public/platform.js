@@ -27,3 +27,30 @@ export const locate = () => new Promise((ok, no) => {
 
 /** Yalnızca deneme sürümünde: elle konum seçici. */
 export const spotPicker = () => null;
+
+// ---- Anlık bildirim ----
+const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const subscription = async () => (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription();
+export const push = {
+  /** on | off | denied | install (iPhone'da önce ana ekrana eklenmeli) | none */
+  async state() {
+    if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return ios && !navigator.standalone ? 'install' : 'none';
+    if (Notification.permission === 'denied') return 'denied';
+    return Notification.permission === 'granted' && await subscription() ? 'on' : 'off';
+  },
+  async enable() {
+    if (await Notification.requestPermission() !== 'granted') throw new Error('Bildirim izni verilmedi.');
+    await navigator.serviceWorker.register('/sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    const { key } = await api('GET', '/push');
+    let sub = await reg.pushManager.getSubscription();
+    try { sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); } catch { throw new Error('Bu tarayıcı bildirimlere izin vermedi.'); }
+    await api('PUT', '/push', sub.toJSON());
+  },
+  async disable() {
+    const sub = 'serviceWorker' in navigator && 'PushManager' in window && await subscription();
+    if (!sub) return;
+    await api('DELETE', '/push', { endpoint: sub.endpoint });
+    await sub.unsubscribe();
+  },
+};
