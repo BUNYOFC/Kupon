@@ -51,8 +51,17 @@ test('Kız Kulesi kıyıdan tanınır, uzaktan tanınmaz', () => {
 });
 
 test('adres yanıtı ilçe ve ile ayrılır', () => {
-  assert.deepEqual(parseGeocode({ osm_type: 'way', osm_id: 5, name: '', address: { road: 'Moda Cd.', town: 'Kadıköy', province: 'İstanbul' } }),
-    { key: 'osm:way:5', name: 'Moda Cd.', district: 'Kadıköy', city: 'İstanbul' });
+  const address = { road: 'Moda Cd.', neighbourhood: 'Caferağa Mahallesi', town: 'Kadıköy', province: 'İstanbul' };
+  const at = { osm_type: 'way', osm_id: 5, address };
+  const base = { key: 'osm:way:5', hood: 'Caferağa Mahallesi', district: 'Kadıköy', city: 'İstanbul' };
+  assert.deepEqual(parseGeocode({ ...at, category: 'amenity', type: 'cafe', name: 'Köşe' }), { ...base, name: 'Köşe', mark: 'kahve' });
+  // Cadde ve apartman adı kendiliğinden mekan olmaz.
+  assert.equal(parseGeocode({ ...at, category: 'highway', type: 'residential', name: 'Moda Cd.' }).name, null);
+  assert.equal(parseGeocode({ ...at, category: 'building', type: 'apartments', name: 'Gül Apt.' }).name, null);
+  const district = (a) => parseGeocode({ ...at, address: a }).district;
+  assert.equal(district({ suburb: 'Caferağa Mahallesi', city: 'Kadıköy', province: 'İstanbul' }), 'Kadıköy');
+  assert.equal(district({ suburb: 'Çarşıbaşı Mahallesi', city: 'Sivas Belediyesi', county: 'Sivas Merkez', province: 'Sivas' }), 'Merkez');
+  assert.equal(district({ suburb: 'Kışla Mahallesi', city: 'Antalya', town: 'Muratpaşa', province: 'Antalya' }), 'Muratpaşa');
   assert.equal(parseGeocode({ error: 'Unable to geocode' }), null);
 });
 
@@ -296,7 +305,7 @@ test('ilk basan ve rota tamamlama', async (t) => {
   assert.deepEqual((await ayse('POST', '/api/posts', { ...base, lat: again.lat, lng: again.lng, placeKey: again.key })).body.completed, []);
   assert.equal((await ayse('GET', '/api/routes/kapadokya')).body.done, 4);
   assert.equal((await ayse('GET', '/api/users/ayse')).body.tours[0].slug, 'kapadokya');
-  assert.equal((await ayse('GET', `/api/landmarks?city=${encodeURIComponent('Sinop')}`)).body[0].name, 'Sinop Cezaevi');
+  assert.equal((await ayse('GET', `/api/landmarks?city=${encodeURIComponent('Sinop')}`)).body.places[0].name, 'Sinop Cezaevi');
 });
 
 test('bu hafta: kişilere göre gruplanır, eskiler ve engellenenler çıkmaz', async (t) => {
@@ -312,4 +321,28 @@ test('bu hafta: kişilere göre gruplanır, eskiler ve engellenenler çıkmaz', 
   await eve('PUT', '/api/users/ayse/block');
   week = (await ayse('GET', '/api/week')).body;
   assert.deepEqual(week.map((p) => p.user.username), ['ayse', 'can']);
+});
+
+test('bilinen yerler listesi tutarlı ve her birinin damgası var', async () => {
+  const [{ known }, { GLYPHS, markOf, SHAPES }, { provinces }, { landmarks }] = await Promise.all(['../known.js', '../public/marks.js', '../public/provinces.js', '../landmarks.js'].map((f) => import(f)));
+  const cities = new Set(landmarks.map((l) => l.city));
+  assert.ok(known.length > 5000);
+  assert.equal(new Set(known.map((k) => k.key)).size, known.length);
+  for (const k of known) {
+    assert.ok(k.name && cities.has(k.city) && k.radius > 0 && k.lat > 35 && k.lat < 43 && k.lng > 25 && k.lng < 45, JSON.stringify(k));
+    assert.ok(GLYPHS[k.mark] && SHAPES[markOf(k).shape], k.name);
+  }
+  assert.equal(provinces.length, 81);
+  assert.equal(nearbyLandmarks({ lat: 41.1034, lng: 28.991 })[0].name, 'Rams Park');
+});
+
+test('bilinmeyen yer mahallenin adıyla sade damga alır', async (t) => {
+  const fetchReal = globalThis.fetch;
+  t.after(() => { globalThis.fetch = fetchReal; });
+  globalThis.fetch = async () => Response.json({ osm_type: 'way', osm_id: 1, category: 'highway', type: 'residential', name: 'Ihlamur Sk.',
+    address: { road: 'Ihlamur Sk.', suburb: 'Kale Mahallesi', town: 'Beypazarı', province: 'Ankara' } });
+  process.env.GEOCODER_URL = 'http://ornek.test/';
+  const { recognize: withMap } = await import('../places.js?harita');
+  const { candidates } = await withMap({ lat: 40.3, lng: 31.6, accuracy: 5 });
+  assert.deepEqual(candidates.map((c) => [c.name, c.mark, c.landmark]), [['Kale Mahallesi', 'pin', false]]);
 });

@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { recognize } from './places.js';
 import { storyOf } from './stories.js';
 import { landmarks } from './landmarks.js';
+import { known } from './known.js';
 import { routes as tours, progress, completed } from './routes.js';
 import { recap, recapYears } from './public/recap.js';
 
@@ -76,6 +77,7 @@ CREATE TABLE reports (
   UNIQUE (reporter_id, kind, target_id));
 PRAGMA user_version = 2;
 `;
+const MARKS = 'ALTER TABLE places ADD COLUMN mark TEXT; PRAGMA user_version = 3;';
 const REASONS = ['spam', 'taciz', 'uygunsuz', 'gizlilik', 'diger'];
 
 async function hashPassword(pw) {
@@ -113,6 +115,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
   const db = new DatabaseSync(path.join(dataDir, 'damga.db'));
   db.exec(SCHEMA);
   if (db.prepare('PRAGMA user_version').get().user_version < 2) db.exec(`BEGIN; ${SOCIAL} COMMIT;`);
+  if (db.prepare('PRAGMA user_version').get().user_version < 3) db.exec(`BEGIN; ${MARKS} COMMIT;`);
   db.function('kucuk', { deterministic: true }, (v) => String(v ?? '').toLocaleLowerCase('tr'));
   const statements = new Map();
   const q = (sql) => {
@@ -129,7 +132,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
     (b.user_id = :me AND b.blocked_id = ${col}) OR (b.user_id = ${col} AND b.blocked_id = :me))`;
 
   const POST_SELECT = `SELECT p.id, p.photo, p.note, p.taken_at AS takenAt, p.tz, p.user_id AS userId, u.username, u.name, u.avatar,
-      pl.id AS placeId, pl.key AS placeKey, pl.name AS placeName, pl.district, pl.city, pl.kind,
+      pl.id AS placeId, pl.key AS placeKey, pl.name AS placeName, pl.district, pl.city, pl.kind, pl.mark,
       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes,
       (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS comments,
       EXISTS (SELECT 1 FROM likes WHERE post_id = p.id AND user_id = :me) AS liked,
@@ -140,7 +143,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
   const shapePost = (r) => ({
     id: r.id, photo: `/photos/${r.photo}`, note: r.note, takenAt: r.takenAt, tz: r.tz,
     user: shapeUser(r),
-    place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, kind: r.kind, story: storyOf(r.placeKey) },
+    place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, kind: r.kind, mark: r.mark, story: storyOf(r.placeKey) },
     likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved,
   });
   const ownerOf = (postId) => q('SELECT user_id FROM posts WHERE id = ?').get(postId).user_id;
@@ -223,10 +226,10 @@ export function createApp({ dataDir, recognizer = recognize }) {
   /** Kullanıcının her yere ilk gidişi. */
   const visitsOf = (userId) => new Map(q(`SELECT pl.key, MIN(p.taken_at) AS at, p.tz FROM posts p JOIN places pl ON pl.id = p.place_id
     WHERE p.user_id = ? GROUP BY pl.id`).all(userId).map((r) => [r.key, r]));
-  const recapRows = (me) => q(`SELECT p.id, p.taken_at, p.tz, pl.id AS placeId, pl.name, pl.city, pl.kind,
+  const recapRows = (me) => q(`SELECT p.id, p.taken_at, p.tz, pl.id AS placeId, pl.name, pl.city, pl.kind, pl.mark,
       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes
     FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = ?`).all(me.id)
-    .map((r) => ({ id: r.id, takenAt: r.taken_at, tz: r.tz, likes: r.likes, place: { id: r.placeId, name: r.name, city: r.city, kind: r.kind } }));
+    .map((r) => ({ id: r.id, takenAt: r.taken_at, tz: r.tz, likes: r.likes, place: { id: r.placeId, name: r.name, city: r.city, kind: r.kind, mark: r.mark } }));
   const removePhoto = (name) => fs.promises.rm(path.join(photoDir, name), { force: true });
 
   const routes = [
@@ -324,8 +327,8 @@ export function createApp({ dataDir, recognizer = recognize }) {
       const hour = Number(new Intl.DateTimeFormat('en', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(takenAt));
       const file = await savePhoto(body.photo);
       try {
-        q('INSERT INTO places (key, name, district, city, kind) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-          .run(place.key, place.name, place.district ?? null, place.city ?? null, place.kind);
+        q('INSERT INTO places (key, name, district, city, kind, mark) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+          .run(place.key, place.name, place.district ?? null, place.city ?? null, place.kind, place.mark ?? null);
         const { id: placeId } = q('SELECT id FROM places WHERE key = ?').get(place.key);
         const first = place.kind !== 'area' && !q('SELECT 1 FROM posts WHERE place_id = ?').get(placeId);
         const had = new Set(completed(visitsOf(me.id)).map((t) => t.slug));
@@ -444,7 +447,7 @@ export function createApp({ dataDir, recognizer = recognize }) {
       const u = getUser(params.name, me);
       const count = (col) => q(`SELECT COUNT(*) AS n FROM follows WHERE ${col} = ?`).get(u.id).n;
       const { stats, badges: list } = badges(u.id);
-      const places = q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, COUNT(*) AS posts, MIN(p.taken_at) AS firstAt, p.tz
+      const places = q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, pl.mark, COUNT(*) AS posts, MIN(p.taken_at) AS firstAt, p.tz
         FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = ? GROUP BY pl.id ORDER BY firstAt DESC LIMIT 200`).all(u.id);
       const provinces = q(`SELECT DISTINCT pl.city FROM posts p JOIN places pl ON pl.id = p.place_id
         WHERE p.user_id = ? AND pl.city IS NOT NULL`).all(u.id).map((r) => r.city);
@@ -492,22 +495,26 @@ export function createApp({ dataDir, recognizer = recognize }) {
         .run(me.id, body.kind, id, body.reason, Date.now());
       return {};
     }],
-    ['GET', '/api/landmarks', ({ query }) => landmarks.filter((l) => l.city === query.get('city'))
-      .map(({ key, name, district, city, lat, lng }) => ({ name, district, city, lat, lng, story: storyOf(key) }))],
+    ['GET', '/api/landmarks', ({ query }) => {
+      // Gezilecek yerler önce, ulaşım ve tesisler sonda
+      const dull = (l) => ['ucak', 'tren', 'stadyum', 'baraj'].includes(l.mark);
+      const all = [...landmarks, ...known].filter((l) => l.city === query.get('city')).sort((a, b) => dull(a) - dull(b));
+      return { total: all.length, places: all.slice(0, 15).map(({ key, name, district, city, lat, lng, mark }) => ({ name, district, city, lat, lng, mark, story: storyOf(key) })) };
+    }],
     ['GET', '/api/routes', ({ me }) => { const v = visitsOf(me.id); return tours.map((t) => progress(t, v)); }],
     ['GET', '/api/routes/:name', ({ me, params }) => {
       const tour = tours.find((t) => t.slug === params.name) ?? fail(404, 'Böyle bir rota yok.');
       const v = visitsOf(me.id);
       return { ...progress(tour, v), stops: tour.stops.map((s) => ({ name: s.name, district: s.district, city: s.city, lat: s.lat, lng: s.lng, story: storyOf(s.key), at: v.get(s.key)?.at ?? null, tz: v.get(s.key)?.tz ?? null })) };
     }],
-    ['GET', '/api/places', ({ me, query }) => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, COUNT(*) AS posts,
+    ['GET', '/api/places', ({ me, query }) => q(`SELECT pl.id, pl.name, pl.district, pl.city, pl.kind, pl.mark, COUNT(*) AS posts,
         (SELECT '/photos/' || photo FROM posts x WHERE place_id = pl.id AND ${visible('x.user_id')} ORDER BY id DESC LIMIT 1) AS cover
       FROM places pl JOIN posts p ON p.place_id = pl.id
       WHERE ${visible('p.user_id')} AND instr(kucuk(pl.name || ' ' || COALESCE(pl.city, '')), :term) > 0
       GROUP BY pl.id ORDER BY posts DESC, MAX(p.id) DESC LIMIT 20`)
       .all({ me: me.id, term: (query.get('q') ?? '').trim().slice(0, 60).toLocaleLowerCase('tr') })],
     ['GET', '/api/places/:id', ({ me, params }) => {
-      const p = q(`SELECT pl.id, pl.key, pl.name, pl.district, pl.city, pl.kind,
+      const p = q(`SELECT pl.id, pl.key, pl.name, pl.district, pl.city, pl.kind, pl.mark,
         COUNT(p.id) AS posts, COUNT(DISTINCT p.user_id) AS visitors, MAX(p.user_id = :me) AS visited
       FROM places pl LEFT JOIN posts p ON p.place_id = pl.id AND ${visible('p.user_id')}
       WHERE pl.id = :id GROUP BY pl.id`).get({ me: me.id, id: params.id }) ?? fail(404, 'Bu mekan bulunamadı.');

@@ -1,13 +1,14 @@
 // Deneme sürümü: sunucunun yerini tarayıcı belleği tutar, konum elle seçilir.
 // server.js ile aynı adresleri ve aynı yanıt biçimlerini sunar.
 import { landmarks } from './landmarks.js';
+import { known } from './known.js';
 import { routes, progress, completed } from './routes.js';
 import { recap, recapYears } from './recap.js';
 import { storyOf } from './stories.js';
 import { seed } from './seed.js';
 
 export const demo = true;
-const KEY = 'damga-deneme-5';
+const KEY = 'damga-deneme-6';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
@@ -18,8 +19,10 @@ function distance(a, b) {
   const s = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
   return 2 * 6371000 * Math.asin(Math.sqrt(s));
 }
-const near = (point) => landmarks.map((l) => ({ ...l, landmark: true, distance: Math.round(distance(point, l)) }))
-  .filter((l) => l.distance <= l.radius).sort((a, b) => a.distance / a.radius - b.distance / b.radius).slice(0, 4);
+const all = [...landmarks, ...known];
+const UNKNOWN = { key: 'mahalle:ornek', name: 'Caferağa Mahallesi', mark: 'pin', district: 'Kadıköy', city: 'İstanbul', lat: 0, lng: 0, distance: null, hood: true };
+const near = (point) => (point.lat < 1 ? [UNKNOWN] : all).map((l) => ({ ...l, landmark: !l.hood, distance: l.hood ? null : Math.round(distance(point, l)) }))
+  .filter((l) => l.hood || l.distance <= l.radius).sort((a, b) => a.distance / a.radius - b.distance / b.radius).slice(0, 6);
 
 const fail = (m) => { throw new Error(m); };
 const tr = (s) => (s ?? '').toLocaleLowerCase('tr');
@@ -40,7 +43,11 @@ function placeFor(b) {
   const spot = near(b)[0]; const w = where(spot);
   const { district, city } = spot;
   if (b.placeKey === 'area') { D.places[`area:${w}`] ??= { id: ++D.next, name: w, district, city, kind: 'area' }; return `area:${w}`; }
-  if (b.placeKey !== 'custom') return b.placeKey;
+  if (b.placeKey !== 'custom') {
+    const p = near(b).find((x) => x.key === b.placeKey);
+    D.places[p.key] ??= { id: ++D.next, name: p.name, district: p.district, city: p.city, mark: p.mark, kind: p.hood ? 'osm' : 'landmark' };
+    return p.key;
+  }
   const name = b.placeName.trim();
   if (name.length < 2) fail('Mekanın adını yaz.');
   const key = `custom:${w}:${tr(name)}`;
@@ -168,7 +175,11 @@ const ROUTES = {
   'PUT /users/:/block': (n) => { D.blocks.push(n); D.follows = D.follows.filter(([a, b]) => !(a === D.me && b === n) && !(a === n && b === D.me)); return {}; },
   'DELETE /users/:/block': (n) => { D.blocks = D.blocks.filter((x) => x !== n); return {}; },
   'POST /reports': () => ({}),
-  'GET /landmarks': (_, __, q) => landmarks.filter((l) => l.city === q.get('city')).map((l) => ({ ...l, story: storyOf(l.key) })),
+  'GET /landmarks': (_, __, q) => {
+    const dull = (l) => ['ucak', 'tren', 'stadyum', 'baraj'].includes(l.mark);
+    const list = all.filter((l) => l.city === q.get('city')).sort((a, b) => dull(a) - dull(b));
+    return { total: list.length, places: list.slice(0, 15).map((l) => ({ ...l, story: storyOf(l.key) })) };
+  },
   'GET /routes': () => { const v = visitsOf(D.me); return routes.map((t) => progress(t, v)); },
   'GET /routes/:': (slug) => {
     const t = routes.find((x) => x.slug === slug) ?? fail('Böyle bir rota yok.'); const v = visitsOf(D.me);
@@ -205,9 +216,19 @@ export const currentUser = async () => (D.me ? mine() : null);
 
 let spot = 'landmark:kiz-kulesi';
 export const locate = async () => {
-  const l = landmarks.find((x) => x.key === spot);
-  return { lat: l.lat + 0.0006, lng: l.lng + 0.0003, accuracy: 10 };
+  const l = spot === UNKNOWN.key ? UNKNOWN : all.find((x) => x.key === spot);
+  return l === UNKNOWN ? { lat: 0, lng: 0, accuracy: 10 } : { lat: l.lat, lng: l.lng, accuracy: 10 };
 };
-export const spotPicker = (h, find) => h('label', { class: 'field' }, 'Deneme konumu', h('select', { onchange: (e) => { spot = e.target.value; find(); } },
-  [...landmarks].sort((a, b) => a.city.localeCompare(b.city, 'tr')).map((l) => h('option', { value: l.key, selected: l.key === spot }, `${l.city}: ${l.name}`))),
-h('span', { class: 'hint' }, 'Gerçek uygulama yerini GPS’ten bulur.'));
+const label = (l) => `${l.name}, ${l.city}`;
+export const spotPicker = (h, find) => {
+  const pick = h('select', { onchange: (e) => { spot = e.target.value; find(); } }, h('option', { value: UNKNOWN.key }, 'Bilinmeyen bir yer (normal damga)'),
+    [...landmarks].sort((a, b) => a.city.localeCompare(b.city, 'tr')).map((l) => h('option', { value: l.key, selected: l.key === spot }, `${l.city}: ${l.name}`)));
+  const hits = h('ul', { class: 'list hits' });
+  const search = h('input', { type: 'search', placeholder: `${all.length.toLocaleString('tr')} yer içinde ara`, 'aria-label': 'Yer ara', oninput: () => {
+    const term = tr(search.value.trim());
+    hits.replaceChildren(...(term.length < 2 ? [] : all.filter((l) => tr(label(l)).includes(term)).slice(0, 6)).map((l) => h('li', {}, h('button', { type: 'button', onclick: () => {
+      spot = l.key; hits.replaceChildren(); search.value = label(l); find();
+    } }, label(l)))));
+  } });
+  return h('div', { class: 'field' }, 'Deneme konumu', pick, search, hits, h('span', { class: 'hint' }, 'Gerçek uygulama yerini GPS’ten bulur.'));
+};

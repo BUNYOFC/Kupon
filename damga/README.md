@@ -36,6 +36,7 @@ Koordinatlar (yaklaşık 10 m'ye yuvarlanıp) adres servisine gönderilir, verit
   Damganın ili boyanır; yurt dışındaki damgalar sayıya girmez.
 - **Hikâyeler:** `stories.js` içinde, yalnızca `landmarks.js` listesindeki yerler için. Yeni ünlü yer
   eklerken hikâyesini de ekle; testler eksik olanı yakalar.
+- **Bilinen yerler:** `landmarks.js` elle yazılmış, hikâyeli yerlerdir. `known.js` Türkçe Vikipedi'de maddesi olan 5.000'den fazla yeri içerir (Wikidata, CC0). İkisinde de yoksa OpenStreetMap'teki mekan, o da yoksa mahalle adı kullanılır.
 - **Damga çizimi:** `public/marks.js`. Yerin adından türü (cami, kale, göl, köprü…) bulunur; her türün simgesi, şekli ve rengi vardır.
 - **Görünüm:** Açık/koyu ve beş mürekkep rengi Ayarlar'dan seçilir, cihazda saklanır. Renkler `style.css` başındadır.
 - **Bu hafta:** Akışın üstündeki şerit, son 7 günün damgalarını kişi kişi tam ekran gösterir.
