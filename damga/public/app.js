@@ -66,7 +66,6 @@ const ICONS = {
   bin: 'M4.5 6.5h15M9 6.5V4h6v2.5M6.5 6.5L7.5 20h9l1-13.5M10 10.5v6M14 10.5v6',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   plus: 'M12 5v14M5 12h14',
-  phone: 'M7.5 3h9a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 7.5v6M9 10.5h6M11 18h2',
   minus: 'M5 12h14',
   expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
   flash: 'M13 3L5.5 13.5H11L10 21l8-11h-5.5z',
@@ -698,50 +697,32 @@ async function verifyPage(token) {
   return h('div', {}, topbar('E-posta', { back: false }), emptyBox('E-postan doğrulandı', 'Teşekkürler, artık her şey hazır.', h('a', { class: 'btn', href: '/' }, 'Damga’ya git'), 'mail'));
 }
 
-// ---- Telefonda adım adım: ana ekrana ekleme ve izinler ----
+// ---- Telefonda adım adım: kamera ve konum izni ----
 const PHONE = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iphone' : /Android/.test(navigator.userAgent) ? 'android' : 'pc';
-const GUIDES = {
-  ekle: { iphone: ['Damga’yı **Safari**’de aç.', '**Paylaş** düğmesine dokun. Görünmüyorsa önce adres çubuğundaki **Sayfa Menüsü** düğmesine dokun.', 'Listeyi kaydır, **Ana Ekrana Ekle**’yi seç.', '**Web Uygulaması Olarak Aç** seçeneği varsa açık kalsın, sonra **Ekle**’ye dokun.', 'Damga’yı artık ana ekrandaki simgesinden aç.'],
-    android: ['Damga’yı **Chrome**’da aç.', 'Sağ üstteki **üç noktaya** dokun.', '**Yükle ve kısayol oluştur**’u, sonra **Yükle**’yi seç. Bazı telefonlarda adı **Ana ekrana ekle**’dir.', 'Damga’yı artık ana ekrandaki simgesinden aç.'],
-    pc: ['Damga’yı **Chrome** ya da **Edge**’de aç.', 'Adres çubuğunun sağındaki **yükle** simgesine tıkla.', '**Yükle**’yi onayla.'] },
-  izin: { iphone: ['Damga’yı **Safari**’de aç.', 'Adres çubuğundaki **Sayfa Menüsü** düğmesine, sonra **Web Sitesi Ayarları**’na dokun.', '**Kamera** ve **Konum** için **İzin Ver**’i seç.', 'Konum yine gelmiyorsa telefonun **Ayarlar > Gizlilik ve Güvenlik > Konum Servisleri** bölümünden açık olduğuna bak.', 'Damga’ya dön ve yeniden dene.'],
+const GUIDE = { iphone: ['Damga’yı **Safari**’de aç.', 'Adres çubuğundaki **Sayfa Menüsü** düğmesine, sonra **Web Sitesi Ayarları**’na dokun.', '**Kamera** ve **Konum** için **İzin Ver**’i seç.', 'Konum yine gelmiyorsa telefonun **Ayarlar > Gizlilik ve Güvenlik > Konum Servisleri** bölümünden açık olduğuna bak.', 'Damga’ya dön ve yeniden dene.'],
     android: ['Damga’yı **Chrome**’da aç.', 'Sağ üstteki **üç noktaya**, sonra **Site denetimleri** ve **İzinler**’e dokun.', '**Kamera** ve **Konum**’a izin ver.', 'Konum yine gelmiyorsa telefonun **konum** ayarının açık olduğuna bak.', 'Damga’ya dön ve yeniden dene.'],
-    pc: ['Adres çubuğunun solundaki **site ayarları** simgesine tıkla.', '**Kamera** ve **Konum**’a izin ver.', 'Sayfayı yenile.'] },
+    pc: ['Adres çubuğunun solundaki **site ayarları** simgesine tıkla.', '**Kamera** ve **Konum**’a izin ver.', 'Sayfayı yenile.']
 };
-const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-let installer = null; // Android'de tarayıcının kendi yükleme penceresi
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; });
-function guide(kind) {
+function guide() {
   const steps = h('ol', { class: 'steps' });
   const names = [['iphone', 'iPhone'], ['android', 'Android'], ['pc', 'Bilgisayar']];
-  const pick = (key) => { btns.forEach((b, i) => b.setAttribute('aria-pressed', String(names[i][0] === key))); steps.replaceChildren(...GUIDES[kind][key].map((t) => h('li', {}, h('span', {}, t.split('**').map((x, i) => (i % 2 ? h('b', {}, x) : x)))))); };
+  const pick = (key) => { btns.forEach((b, i) => b.setAttribute('aria-pressed', String(names[i][0] === key))); steps.replaceChildren(...GUIDE[key].map((t) => h('li', {}, h('span', {}, t.split('**').map((x, i) => (i % 2 ? h('b', {}, x) : x)))))); };
   const btns = names.map(([key, label]) => h('button', { type: 'button', onclick: () => pick(key) }, label));
   pick(PHONE);
   return h('div', { class: 'stack' }, h('div', { class: 'segments' }, btns), steps);
 }
-const installSheet = () => sheet('Ana ekrana ekle', (close) => h('div', { class: 'stack' }, h('p', { class: 'soft' }, installed() ? 'Damga’yı şu an ana ekrandan kullanıyorsun, yapman gereken bir şey yok.' : `Damga telefonunda bir uygulama gibi, tam ekran açılır.${PHONE === 'android' ? '' : ' iPhone’da bildirimler de ancak böyle gelir.'}`),
-  installer && h('button', { class: 'btn red', onclick: act(async () => { const e = installer; installer = null; e.prompt(); const { outcome } = await e.userChoice; close(); if (outcome === 'accepted') { store('ana-ekran', '1'); pages.clear(); toast('Damga ana ekranına eklendi.'); } }) }, icon('plus'), 'Ana ekrana ekle'),
-  guide('ekle'), demo && h('p', { class: 'soft small' }, 'Deneme sürümü ana ekrana eklenemez. Bu adımlar yayındaki sürüm içindir.')));
-const permitSheet = () => sheet('Kamera ve konum izni', () => h('div', { class: 'stack' }, h('p', { class: 'soft' }, 'Kamera fotoğraf çekmek, konum bulunduğun yeri tanımak için gerekir. Reddettiysen bu adımlarla açabilirsin.'), guide('izin')));
+const permitSheet = () => sheet('Kamera ve konum izni', () => h('div', { class: 'stack' }, h('p', { class: 'soft' }, 'Kamera fotoğraf çekmek, konum bulunduğun yeri tanımak için gerekir. Reddettiysen bu adımlarla açabilirsin.'), guide()));
 /** Konum alınamadığında gösterilen yazı; izin kapalıysa nasıl açılacağı da anlatılır. */
 const noSpot = (e) => [h('p', { class: 'error', role: 'alert' }, e.message), e.denied && h('button', { type: 'button', class: 'link', onclick: permitSheet }, 'Nasıl açarım?')].filter(Boolean);
-/** İlk damgadan sonra, telefonda ve henüz eklenmemişse; kapatılırsa bir daha çıkmaz. */
-function installHint() {
-  if (demo || PHONE === 'pc' || installed() || stored('ana-ekran')) return '';
-  const box = h('div', { class: 'state fillin' }, h('button', { class: 'row grow', onclick: installSheet }, icon('phone'), h('span', { class: 'grow' }, h('b', { class: 'line' }, 'Damga’yı ana ekranına ekle'), 'Uygulama gibi tam ekran açılsın.')),
-    iconBtn('close', 'Hatırlatmayı kapat', () => { store('ana-ekran', '1'); box.remove(); }));
-  return box;
-}
-
 // ---- Bildirim izni ----
 /** Bildirimleri açma düğmesi ya da neden açılamadığı. */
 async function pushControl(done) {
   const box = h('div', { class: 'stack' });
   const draw = async () => {
     const state = await push.state();
-    const note = { denied: 'Bildirimler tarayıcı ayarlarından kapatılmış. Açmak için bu sitenin bildirim iznini değiştir.', none: 'Bu tarayıcı anlık bildirimleri desteklemiyor.',
+    const note = { denied: 'Bildirimler tarayıcı ayarlarından kapatılmış. Açmak için bu sitenin bildirim iznini değiştir.', none: 'Bu tarayıcı anlık bildirimleri desteklemiyor. Bildirimlerin uygulamadaki Bildirimler sayfasında birikir.',
       demo: 'Bu deneme sürümünde bildirim gönderilmez, yayındaki sürümde çalışır.', on: 'Bu cihazda bildirimler açık.', off: 'Beğeni, yorum, yanıt ve yeni takipçiler telefonuna gelsin.' }[state];
-    box.replaceChildren(state === 'install' ? h('div', { class: 'stack' }, h('p', { class: 'soft' }, 'iPhone’da bildirimler yalnızca Damga ana ekrana eklenince gelir. Ekledikten sonra Damga’yı oradan açıp buraya dön.'), h('button', { type: 'button', class: 'btn red', onclick: installSheet }, 'Nasıl eklerim?')) : h('p', { class: 'soft' }, note),
+    box.replaceChildren(h('p', { class: 'soft' }, note),
       ['off', 'on', 'demo'].includes(state) ? h('button', { type: 'button', class: `btn${state === 'on' ? ' alt' : ' red'}`, onclick: act(async () => {
         if (state === 'demo') { toast('Yayındaki sürümde telefonun izin penceresi açılır.'); done?.(); return; }
         await (state === 'on' ? push.disable() : push.enable()); pages.clear(); await draw(); if (state === 'off') { toast('Bildirimler açıldı.'); done?.(); }
@@ -775,7 +756,7 @@ async function hello() {
     },
     () => [h('h1', {}, 'Kimleri takip edeceksin?'), h('p', {}, people.length ? 'Takip ettiklerinin damgaları akışına düşer.' : 'Henüz önerebileceğimiz kimse yok. Arkadaşını davet et, otomatik takipleşin.'),
       h('ul', { class: 'list' }, people.slice(0, 6).map(userRow)), h('div', { class: 'stack' }, h('button', { class: 'btn', onclick: next }, 'Devam'), h('button', { class: 'btn alt', onclick: inviteSheet }, 'Arkadaşını davet et'))],
-    ['off', 'install', 'demo'].includes(state) && (async () => [h('h1', {}, 'Haberin olsun'), await pushControl(next), h('button', { class: 'btn alt', onclick: next }, 'Şimdi değil')]),
+    ['off', 'demo'].includes(state) && (async () => [h('h1', {}, 'Haberin olsun'), await pushControl(next), h('button', { class: 'btn alt', onclick: next }, 'Şimdi değil')]),
     () => [h('div', { class: 'told' }, postmark({ name: 'İlk damgan', city: me.username }, Date.now())), h('h1', {}, 'Sıra ilk damganda'), h('p', {}, 'Bulunduğun yerin fotoğrafını çek. Mekan, tarih ve saat kendiliğinden eklenir.'),
       h('div', { class: 'stack' }, h('button', { class: 'btn red', onclick: () => finish('/cek') }, 'Fotoğraf çek'), h('button', { class: 'btn alt', onclick: () => finish('/') }, 'Önce etrafa bakayım'))],
   ].filter(Boolean);
@@ -1152,7 +1133,7 @@ async function feed() {
     segments([['Takip', following], ['Herkes', all]], mine.posts.some((p) => p.user.username !== me.username) ? 0 : 1)]);
   tabbar.className = 'feedtabs';
   return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, h('button', { title: 'En üste dön', onclick: () => { if (scrollY > 0) toTop(); else refresh(); } }, 'damga')), tabbar, h('span', { class: 'grow' }), iconBtn('invite', 'Arkadaşını davet et', inviteSheet)), !blank && week,
-    me.suspendedUntil > Date.now() && h('p', { class: 'state pad' }, icon('ban'), h('span', { class: 'grow' }, `Hesabın ${fmt(me.suspendedUntil, undefined, { day: 'numeric', month: 'long' })} gününe kadar askıda. Paylaşım ve yorum yapamazsın.`)), me.needsEmail && h('a', { class: 'state', href: '/ayarlar/eposta' }, icon('mail'), h('span', { class: 'grow' }, 'E-postanı bağla. Paylaşım ve yorum için gerekli.'), icon('next')), await waitingBanner(), mine.posts.some((p) => p.user.username === me.username) && installHint(), panel);
+    me.suspendedUntil > Date.now() && h('p', { class: 'state pad' }, icon('ban'), h('span', { class: 'grow' }, `Hesabın ${fmt(me.suspendedUntil, undefined, { day: 'numeric', month: 'long' })} gününe kadar askıda. Paylaşım ve yorum yapamazsın.`)), me.needsEmail && h('a', { class: 'state', href: '/ayarlar/eposta' }, icon('mail'), h('span', { class: 'grow' }, 'E-postanı bağla. Paylaşım ve yorum için gerekli.'), icon('next')), await waitingBanner(), panel);
 }
 
 // ---- Keşfet ve arama ----
@@ -1484,7 +1465,7 @@ async function settings() {
       !demo && setting('key', 'Şifre', '/ayarlar/sifre')),
     settingGroup('Gizlilik', setting('lock', 'Hesap gizliliği', '/ayarlar/gizlilik', u.private ? 'Gizli' : 'Herkese açık'), !demo && setting('down', 'Verilerimi indir', '/ayarlar/verilerim'), setting('ban', 'Engellenenler', '/ayarlar/engellenenler', blocked.length ? num(blocked.length) : 'Yok'), setting('quiet', 'Sessize alınanlar', '/ayarlar/sessiz', muted.length ? num(muted.length) : 'Yok')),
     u.admin && settingGroup('Yönetim', setting('shield', 'Yönetim paneli', '/yonetim', waiting > 0 && `${num(waiting)} şikâyet`)),
-    settingGroup('Yardım', setting('phone', 'Ana ekrana ekle', installSheet), setting('camera', 'Kamera ve konum izni', permitSheet), setting('chat', 'Sorun bildir', '/ayarlar/sorun'), setting('shield', 'Koşullar ve gizlilik', '/kosullar')),
+    settingGroup('Yardım', setting('camera', 'Kamera ve konum izni', permitSheet), setting('chat', 'Sorun bildir', '/ayarlar/sorun'), setting('shield', 'Koşullar ve gizlilik', '/kosullar')),
     settingGroup(null, setting('out', 'Çıkış yap', act(logout), null, true),
       setting('bin', 'Hesabı sil', () => sheet('Hesabın silinsin mi?', (close) => form({ class: 'stack' }, [
         h('p', { class: 'soft' }, 'Fotoğrafların, yorumların ve takipçilerin kalıcı olarak silinir. Bu işlem geri alınamaz.'),

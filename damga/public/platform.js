@@ -41,12 +41,11 @@ export const locate = () => new Promise((ok, no) => {
 export const spotPicker = () => null;
 
 // ---- Anlık bildirim ----
-const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const subscription = async () => (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription();
 export const push = {
-  /** on | off | denied | install (iPhone'da önce ana ekrana eklenmeli) | none */
+  /** on | off | denied | none */
   async state() {
-    if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return ios && !navigator.standalone ? 'install' : 'none';
+    if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return 'none';
     if (Notification.permission === 'denied') return 'denied';
     return Notification.permission === 'granted' && await subscription() ? 'on' : 'off';
   },

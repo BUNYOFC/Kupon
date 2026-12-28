@@ -445,7 +445,7 @@ dialog[open] #toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: s; display: grid; gap: 14px; } .steps li { counter-increment: s; display: flex; gap: 12px; line-height: 1.4; } .steps li::before { content: counter(s); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .875rem; background: var(--accent); color: var(--on-accent); } .steps li > span { padding-top: 3px; }
 .sheet .segments { margin-inline: 0; } .fixing fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; } .fixing legend { padding: 0; margin-bottom: 8px; font-weight: 650; } .fixing .choice { background: var(--fill); }
 .wrongplace { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px auto; min-height: 44px; padding: 0 16px; color: var(--soft); font-size: .875rem; font-weight: 600; } .wrongplace .i { width: 18px; height: 18px; }
-.badges li[hidden] { display: none; } .nearcard .btn { justify-self: stretch; } .nearcard .list.card { margin-inline: 0; } .fillin:has(+ *) { margin-bottom: 12px; }
+.badges li[hidden] { display: none; } .nearcard .btn { justify-self: stretch; } .nearcard .list.card { margin-inline: 0; }
 .sheet .stack textarea:focus-visible, .sheet .stack input:focus-visible { outline-offset: -2.5px; } #side .rows a.row > .small { display: none; }
 /* Hikâye görseli */
 .storybox { justify-items: center; } .storybox > * { width: 100%; } .storypic { width: auto; max-width: 100%; height: min(56dvh, 620px); margin-inline: auto; border-radius: 22px; -webkit-touch-callout: default; }
