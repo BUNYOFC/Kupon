@@ -464,7 +464,11 @@ const inviteButton = () => h('button', { class: 'btn red', onclick: inviteSheet 
 const emptyBox = (title, msg, cta, ic = 'stamp') => h('div', { class: 'empty' }, h('span', { class: 'round' }, icon(ic)), h('h2', {}, title), h('p', { class: 'soft' }, msg), cta === true ? h('a', { class: 'btn red', href: '/cek' }, 'Fotoğraf çek') : cta);
 const topbar = (title, { back = true, end } = {}) => h('header', { class: 'topbar' }, back && iconBtn('back', 'Geri', goBack), h('h1', {}, title), h('span', { class: 'grow' }), end);
 
+/** Sayfa yenilenirken açık olan sekme açık kalsın */
+let keepTab = null;
 function segments(items, start = 0) {
+  if (items[keepTab]) start = keepTab;
+  keepTab = null;
   const body = h('div', { class: 'panel' });
   let n = 0;
   const pick = async (i) => {
@@ -899,7 +903,7 @@ async function feed() {
   const [week, [tabbar, panel]] = await Promise.all([thisWeek(past.length ? past : recapCard, past.length ? recapCard : []),
     segments([['Takip', following], ['Herkes', all]], mine.posts.some((p) => p.user.username !== me.username) ? 0 : 1)]);
   tabbar.className = 'feedtabs';
-  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga'), tabbar, h('span', { class: 'grow' }), iconBtn('invite', 'Arkadaşını davet et', inviteSheet)), week,
+  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, h('button', { title: 'En üste dön', onclick: () => { if (scrollY > 0) toTop(); else refresh(); } }, 'damga')), tabbar, h('span', { class: 'grow' }), iconBtn('invite', 'Arkadaşını davet et', inviteSheet)), week,
     me.suspendedUntil > Date.now() && h('p', { class: 'state pad' }, icon('ban'), h('span', { class: 'grow' }, `Hesabın ${fmt(me.suspendedUntil, undefined, { day: 'numeric', month: 'long' })} gününe kadar askıda. Paylaşım ve yorum yapamazsın.`)), me.needsEmail && h('a', { class: 'state', href: '/ayarlar/eposta' }, icon('mail'), h('span', { class: 'grow' }, 'E-postanı bağla. Paylaşım ve yorum için gerekli.'), icon('next')), await waitingBanner(), panel);
 }
 
@@ -1654,6 +1658,9 @@ addEventListener('online', () => sendWaiting());
 
 const fullScreen = (path) => (path === '/cek' && !me.needsEmail) || path.startsWith('/ozet/');
 const OPEN = /^\/(kvkk|kosullar|sifre|p|onay)(\/|$)/; // giriş yapmadan açılan sayfalar
+const toTop = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+/** Geniş ekranda logo yan menünün üstündedir (style.css, #tabs::before). */
+tabs.addEventListener('click', (e) => { if (e.target === tabs && e.offsetY < 76) { if (here() !== '/') go('/'); else if (scrollY > 0) toTop(); else refresh(); } });
 function drawTabs(path) {
   tabs.hidden = !me || fullScreen(path) || path === '/hosgeldin';
   if (!me) return;
@@ -1661,7 +1668,7 @@ function drawTabs(path) {
   tabs.replaceChildren(...[['/', 'home', 'Akış'], ['/kesfet', 'search', 'Keşfet'], ['/cek', 'camera', 'Fotoğraf çek'], ['/bildirimler', 'bell', 'Bildirimler'], [own, null, 'Profil']]
     .map(([href, i, label]) => h('a', { href, 'aria-label': label, class: href === '/cek' ? 'shoot' : i === 'bell' ? `bell${dot ? ' dot' : ''}` : null, 'aria-current': href === path ? 'page' : null }, i ? icon(i) : avatar(me, 'mini'), h('span', { class: 'tabname' }, label), href === '/cek' && h('svg', { class: 'seal', viewBox: '0 0 200 200', 'aria-hidden': 'true' }, h('path', { d: SHAPES.tirtik.outer })))));
 }
-async function route(restore = false) {
+async function route(restore = false, quiet = false) {
   const n = ++visit;
   cleanup?.(); cleanup = null;
   document.querySelectorAll('dialog').forEach((d) => d.close());
@@ -1674,12 +1681,13 @@ async function route(restore = false) {
   pollDot();
   const kept = restore && pages.get(at);
   if (kept) { shown = kept.node; view.replaceChildren(shown); scrollTo(0, kept.y); return; }
-  const wait = setTimeout(() => { if (n === visit) { view.replaceChildren(h('div', { class: 'skeleton', role: 'status', 'aria-label': 'Yükleniyor' }, h('i'), h('i'), h('i'))); scrollTo(0, 0); } }, 120);
+  const wait = setTimeout(() => { if (n === visit && !quiet) { view.replaceChildren(h('div', { class: 'skeleton', role: 'status', 'aria-label': 'Yükleniyor' }, h('i'), h('i'), h('i'))); scrollTo(0, 0); } }, 120);
   let page;
   try {
     if (!hit) throw Object.assign(new Error('Bu sayfa bulunamadı.'), { status: 404 });
     page = await hit[1](hit[0][1]);
   } catch (e) {
+    if (quiet && ![401, 404, 410].includes(e.status)) { clearTimeout(wait); if (n === visit) toast(e.message); return; } // eldeki sayfa ekranda kalır
     // Olmayan bir şeyi yeniden denemek işe yaramaz; yalnızca geçici sorunlarda "Tekrar dene" çıkar.
     const lost = [404, 410].includes(e.status);
     if (lost) document.title = 'Bulunamadı · Damga';
@@ -1694,12 +1702,50 @@ async function route(restore = false) {
   scrollTo(0, 0);
   view.focus({ preventScroll: true });
 }
+// ---- Aşağı çekince yenileme ----
+const pull = h('div', { id: 'pull', role: 'status' }, h('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' }, h('path', { d: SHAPES.tirtik.outer })), h('span', {}));
+document.body.prepend(pull);
+const PULL = 64; // yenilemenin başladığı mesafe
+let refreshing = false; let hand = null;
+const drag = (d, ease = false) => {
+  view.classList.toggle('settle', ease); view.style.translate = d ? `0 ${d}px` : '';
+  pull.style.opacity = Math.min(1, d / PULL); pull.style.setProperty('--turn', `${d * 3}deg`);
+};
+async function refresh() {
+  if (refreshing || !me) return;
+  refreshing = true;
+  pull.classList.add('busy'); pull.lastChild.textContent = 'Yenileniyor'; drag(PULL, true);
+  const open = [...view.querySelectorAll('.feedtabs button, .segments button')].findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+  keepTab = open < 0 ? null : open;
+  try { pages.clear(); await Promise.all([route(false, true), new Promise((ok) => setTimeout(ok, 600))]); } finally { // çok hızlı bitince yazı okunmadan kaybolmasın
+    keepTab = null; refreshing = false; pull.classList.remove('busy'); drag(0, true); setTimeout(() => { if (!refreshing) pull.lastChild.textContent = ''; }, 250);
+  }
+}
+/** Yazı yazılan, harita ya da kamera olan sayfalarda ve arama açıkken çekmek yenilemez. */
+const canPull = () => !!me && !refreshing && scrollY <= 0 && (/^\/(kesfet|bildirimler)?$/.test(here()) || /^\/(u|m)\/[^/]+$/.test(here())) && !document.querySelector('dialog[open], .found:not([hidden])') && !document.activeElement?.matches('input, textarea, select');
+document.addEventListener('touchstart', (e) => { hand = e.touches.length === 1 && canPull() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0, on: false } : null; }, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!hand) return;
+  const dx = e.touches[0].clientX - hand.x; const dy = e.touches[0].clientY - hand.y;
+  if (!hand.on) {
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+    if (e.touches.length > 1 || dy <= Math.abs(dx) || scrollY > 0) { hand = null; return; } // yana kaydırma ya da normal gezinme
+    hand.on = true;
+  }
+  if (e.cancelable) e.preventDefault();
+  hand.d = Math.max(0, Math.min(PULL * 1.5, dy * .5));
+  drag(hand.d); pull.lastChild.textContent = hand.d >= PULL ? 'Bırak, yenilensin' : 'Yenilemek için çek';
+}, { passive: false });
+const letGo = () => { const done = hand; hand = null; if (!done?.on) return; if (done.d >= PULL) refresh(); else drag(0, true); };
+document.addEventListener('touchend', letGo);
+document.addEventListener('touchcancel', () => { if (hand?.on) drag(0, true); hand = null; });
+
 document.addEventListener('click', (ev) => {
   const a = ev.target.closest('a[href^="/"]');
   if (!a || a.hasAttribute('download') || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
   ev.preventDefault();
   const url = a.getAttribute('href');
-  if (url === here() && a.closest('#tabs') && scrollY > 0) scrollTo({ top: 0, behavior: 'smooth' });
+  if (url === here() && a.closest('#tabs') && scrollY > 0) toTop();
   else go(url, url === here());
 });
 if (!demo) {
