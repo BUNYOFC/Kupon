@@ -338,23 +338,24 @@ function postCard(post, { detail = false } = {}) {
   const pressed = justPosted?.id === post.id;
   if (pressed) justPosted = null;
   const like = h('button', { onclick: () => setLike(!post.liked) });
-  const count = h('button', { class: 'pill all', 'aria-label': 'Yorumlar' });
+  const count = h('button', { class: 'iconbtn all', 'aria-label': 'Yorumlar' }, icon('chat'));
+  const talk = h('button', { class: 'talk soft' });
   const save = h('button', { class: 'iconbtn end', onclick: act(async () => {
     await api(post.saved ? 'DELETE' : 'PUT', `/posts/${post.id}/save`);
     post.saved = !post.saved; draw(); if (post.saved) toast('Kaydedildi. Profilinde bulabilirsin.');
   }) });
   const draw = () => {
-    like.className = `pill like${post.liked ? ' liked' : ''}`;
+    like.className = `iconbtn like${post.liked ? ' liked' : ''}`;
     like.setAttribute('aria-pressed', post.liked);
     like.setAttribute('aria-label', `Beğen, ${num(post.likes)} beğeni`);
-    like.replaceChildren(icon('heart'), num(post.likes));
+    like.replaceChildren(icon('heart'));
     save.classList.toggle('on', post.saved);
     save.setAttribute('aria-pressed', post.saved);
     save.setAttribute('aria-label', 'Kaydet');
     save.replaceChildren(icon('save'));
     count.setAttribute('aria-label', `Yorumlar, ${num(post.comments)}`);
-    count.replaceChildren(icon('chat'), num(post.comments));
-    likers.hidden = !post.likes; likers.textContent = `${num(post.likes)} kişi beğendi`;
+    talk.hidden = detail || !post.comments; talk.textContent = post.comments > 1 ? `${num(post.comments)} yorumu gör` : '1 yorumu gör';
+    likers.hidden = !post.likes; likers.textContent = `${num(post.likes)} beğeni`;
   };
   // Beğeni önce ekranda görünür, sunucu reddederse geri alınır.
   let busy = false;
@@ -369,7 +370,7 @@ function postCard(post, { detail = false } = {}) {
   const openComments = () => (detail ? card.querySelector('.composer input').focus()
     : sheet('Yorumlar', () => commentsBlock(post, draw), 'tall'));
   const likers = h('button', { class: 'likers', onclick: () => listSheet('Beğenenler', () => api('GET', `/posts/${post.id}/likes`)) });
-  count.addEventListener('click', openComments);
+  for (const b of [count, talk]) b.addEventListener('click', openComments);
   let lastTap = 0;
   const { photos } = post; let turn = 0;
   const strip = h('div', { class: 'strip', ...(photos.length > 1 && { tabindex: 0, role: 'group', 'aria-label': `${photos.length} fotoğraf, yana kaydır` }), onscroll: () => {
@@ -384,7 +385,7 @@ function postCard(post, { detail = false } = {}) {
       const burst = h('div', { class: 'burst', onanimationend: () => burst.remove() }, icon('heart'));
       shot.append(burst); lastTap = 0;
     } else lastTap = Date.now();
-  }, ontouchstart: (e) => { if (e.touches.length === 2) zoomIn(); } }, strip, postmark(place, post.takenAt, post.tz, post.hideTime),
+  }, ontouchstart: (e) => { if (e.touches.length === 2) zoomIn(); } }, strip, h('a', { class: 'place', href: `/m/${place.id}` }, h('b', {}, place.name), place.kind !== 'area' && where(place) && h('span', {}, where(place))), postmark(place, post.takenAt, post.tz, post.hideTime),
   h('button', { class: 'iconbtn expand', 'aria-label': 'Fotoğrafı büyüt', onclick: (e) => { e.stopPropagation(); zoomIn(); } }, icon('expand')), dots);
   const share = () => {
     if (demo) { toast('Paylaşma bağlantısı yayındaki sürümde çalışır.'); return; }
@@ -424,11 +425,11 @@ function postCard(post, { detail = false } = {}) {
       : post.waitsUntil && h('div', { class: 'state' }, icon('clock'), h('span', { class: 'grow' }, `Yalnızca sen görüyorsun. Yayınlanma: ${soon(post.waitsUntil)}`),
         h('button', { class: 'btn small alt', onclick: act(async () => { swap(await api('PATCH', `/posts/${post.id}`, { now: true })); toast('Yayınlandı.'); }) }, 'Şimdi yayınla')),
     shot,
-    h('div', { class: 'body' }, h('a', { class: 'place', href: `/m/${place.id}` }, h('b', {}, place.name), place.kind !== 'area' && where(place) && h('span', { class: 'soft small' }, where(place))),
+    h('div', { class: 'acts' }, like, count, iconBtn('share', 'Paylaş', share), save),
+    h('div', { class: 'body' }, likers, post.note && h('p', { class: 'note' }, rich(post.note)),
       post.people.length > 0 && h('button', { class: 'with', onclick: () => sheet('Birlikte gidenler', () => h('ul', { class: 'list' }, [user, ...post.people].map((u) => userRow(u)))) },
         h('span', { class: 'faces' }, post.people.slice(0, 3).map((u) => avatar(u, 'mini'))), h('span', { class: 'grow' }, h('b', {}, post.people[0].username), post.people.length > 1 ? ` ve ${post.people.length - 1} kişi daha` : '', ' ile birlikte')),
-      post.note && h('p', { class: 'note' }, rich(post.note)), post.credit && h('p', { class: 'soft tiny' }, `Örnek fotoğraf: ${post.credit}`)),
-    h('div', { class: 'acts' }, like, count, iconBtn('share', 'Paylaş', share), save), likers);
+      talk, post.credit && h('p', { class: 'soft tiny' }, `Örnek fotoğraf: ${post.credit}`)));
   if (detail) card.append(commentsBlock(post, draw));
   return card;
 }
@@ -766,21 +767,16 @@ function liveMap(u, mine) {
   return { map, panel };
 }
 const today = () => new Date().toLocaleDateString('en-CA');
+/** Şeritteki anı kartları; kapatılınca o gün bir daha çıkmaz. */
 async function memories() {
-  const box = h('div');
-  try {
-    if (localStorage.getItem('ani-kapali') === `${me.username} ${today()}`) return box;
-  } catch { /* depolama kapalı: kart gösterilir */ }
+  try { if (localStorage.getItem('ani-kapali') === `${me.username} ${today()}`) return []; } catch { /* depolama kapalı: kart gösterilir */ }
   const list = await api('GET', `/memories?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`);
-  if (list.length) {
-    const close = iconBtn('close', 'Bugünlük kapat', () => {
-      box.remove(); try { localStorage.setItem('ani-kapali', `${me.username} ${today()}`); } catch { /* yalnızca bu seferlik kapanır */ }
-    });
-    box.className = 'memories';
-    box.append(...list.map(({ years, post }, i) => h('div', { class: 'row' }, h('a', { class: 'row grow', href: `/d/${post.id}` }, h('img', { src: post.thumb, alt: '' }),
-      h('span', { class: 'grow' }, h('b', {}, `${years === 1 ? 'Bir' : years} yıl önce bugün`), h('span', { class: 'line' }, post.place.name))), i === 0 && close)));
-  }
-  return box;
+  const cards = list.map(({ years, post }) => tile({ class: 'memories' }, { href: `/d/${post.id}` }, post.thumb, null, `${years === 1 ? 'Bir' : years} yıl önce bugün`, post.place.name));
+  cards[0]?.append(iconBtn('close', 'Bugünlük kapat', () => {
+    cards.forEach((c) => c.remove()); cards.length = 0; pages.clear();
+    try { localStorage.setItem('ani-kapali', `${me.username} ${today()}`); } catch { /* yalnızca bu seferlik kapanır */ }
+  }));
+  return cards;
 }
 /** 2026'da, 2027'de, 2025'te… */
 function inYear(y) {
@@ -796,8 +792,8 @@ function recapSeason(d = new Date()) {
 }
 async function recapBanner() {
   const year = recapSeason();
-  if (!year || !(await api('GET', '/recap')).includes(year)) return '';
-  return h('a', { class: 'recap-banner', href: `/ozet/${year}` }, h('b', {}, `${year} özetin hazır`), h('span', {}, 'Aç ve gör'));
+  if (!year || !(await api('GET', '/recap')).includes(year)) return [];
+  return [h('li', { class: 'yearcard' }, h('a', { class: 'tilecard', href: `/ozet/${year}` }, h('span', { class: 'year', 'aria-hidden': 'true' }, String(year)), h('span', { class: 'cap' }, h('b', {}, `${year} özetin`), 'Aç ve gör')))];
 }
 
 async function recapPage(y) {
@@ -848,15 +844,17 @@ async function suggestions(title) {
 
 // ---- Bu hafta: herkesin son damgaları, tam ekran ----
 const seenIds = () => { try { return JSON.parse(stored('gorulen') || '{}'); } catch { return {}; } };
-async function thisWeek() {
-  const people = await api('GET', '/week');
+/** Ana sayfanın üst şeridindeki fotoğraflı kart */
+const tile = (props, to, photo, face, title, sub) => h('li', props, h(to.href ? 'a' : 'button', { class: 'tilecard', ...to }, h('img', { src: photo, alt: '' }), face, h('span', { class: 'cap' }, h('b', {}, title), h('span', { class: 'line' }, sub))));
+async function thisWeek(before, after) {
+  const people = await api('GET', '/week').catch(() => []);
   const list = h('ul', { class: 'week', 'aria-label': 'Bu haftanın damgaları' });
   const draw = () => {
     const seen = seenIds();
     const own = people.some((p) => p.user.username === me.username);
-    list.replaceChildren(...(own ? [] : [h('li', {}, h('a', { href: '/cek' }, h('span', { class: 'halo add' }, avatar(me, 'mid')), h('span', { class: 'line' }, 'Damga bas')))]),
-      ...people.map((p, i) => h('li', {}, h('button', { 'aria-label': `${p.user.username}, bu hafta ${p.posts.length} damga`, onclick: () => watch(people, i, draw) },
-        h('span', { class: `halo${seen[p.user.username] >= p.posts.at(-1).id ? ' seen' : ''}` }, avatar(p.user, 'mid')), h('span', { class: 'line' }, p.user.username === me.username ? 'Sen' : p.user.username)))));
+    list.replaceChildren(...(own ? [] : [h('li', { class: 'add' }, h('a', { class: 'tilecard', href: '/cek' }, h('span', { class: 'round' }, icon('camera')), h('span', { class: 'cap' }, h('b', {}, 'Damga bas'), 'Neredesin?')))]), ...before,
+      ...people.map((p, i) => { const last = p.posts.at(-1); return tile({ class: seen[p.user.username] >= last.id ? 'seen' : null }, { 'aria-label': `${p.user.username}, bu hafta ${p.posts.length} damga`, onclick: () => watch(people, i, draw) },
+        last.thumb, avatar(p.user, 'mini'), last.place.name, p.user.username === me.username ? 'Sen' : p.user.username); }), ...after);
   };
   draw();
   return list;
@@ -896,11 +894,13 @@ async function feed() {
   const following = () => postList({ feed: 'following' }, (p) => postCard(p), 'feed', () => h('div', {}, emptyBox('Akışın boş', 'Birilerini takip et ya da ilk damganı bas.', true, 'people'), sug));
   const sug = await suggestions('Tanıyabileceğin gezginler');
   const all = () => postList({}, (p) => postCard(p), 'feed', () => emptyBox('Henüz damga yok', 'İlk fotoğrafı sen çek.', true, 'camera'));
-  // Anı kartı yüklenemezse akış yine de açılır.
-  const [mine, week, past, banner] = await Promise.all([api('GET', '/posts?feed=following'), thisWeek().catch(() => ''), memories().catch(() => ''), recapBanner().catch(() => '')]);
-  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga'), h('span', { class: 'grow' }), iconBtn('invite', 'Arkadaşını davet et', inviteSheet)), week, h('div', { class: 'today' }, banner, past),
-    me.suspendedUntil > Date.now() && h('p', { class: 'state pad' }, icon('ban'), h('span', { class: 'grow' }, `Hesabın ${fmt(me.suspendedUntil, undefined, { day: 'numeric', month: 'long' })} gününe kadar askıda. Paylaşım ve yorum yapamazsın.`)), me.needsEmail && h('a', { class: 'state', href: '/ayarlar/eposta' }, icon('mail'), h('span', { class: 'grow' }, 'E-postanı bağla. Paylaşım ve yorum için gerekli.'), icon('next')), await waitingBanner(),
-    await segments([['Takip', following], ['Herkes', all]], mine.posts.some((p) => p.user.username !== me.username) ? 0 : 1));
+  // Üst şerit yüklenemezse akış yine de açılır.
+  const [mine, past, recapCard] = await Promise.all([api('GET', '/posts?feed=following'), memories().catch(() => []), recapBanner().catch(() => [])]);
+  const [week, [tabbar, panel]] = await Promise.all([thisWeek(past.length ? past : recapCard, past.length ? recapCard : []),
+    segments([['Takip', following], ['Herkes', all]], mine.posts.some((p) => p.user.username !== me.username) ? 0 : 1)]);
+  tabbar.className = 'feedtabs';
+  return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga'), tabbar, h('span', { class: 'grow' }), iconBtn('invite', 'Arkadaşını davet et', inviteSheet)), week,
+    me.suspendedUntil > Date.now() && h('p', { class: 'state pad' }, icon('ban'), h('span', { class: 'grow' }, `Hesabın ${fmt(me.suspendedUntil, undefined, { day: 'numeric', month: 'long' })} gününe kadar askıda. Paylaşım ve yorum yapamazsın.`)), me.needsEmail && h('a', { class: 'state', href: '/ayarlar/eposta' }, icon('mail'), h('span', { class: 'grow' }, 'E-postanı bağla. Paylaşım ve yorum için gerekli.'), icon('next')), await waitingBanner(), panel);
 }
 
 async function explore() {
