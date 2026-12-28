@@ -45,3 +45,6 @@ if ad in('on','arka'):
         tekne(0,h=math.radians(-4));deniz();bpy.data.objects['deniz'].is_holdout=True;S.render.film_transparent=True;S.render.image_settings.color_mode='RGBA'
     else:deniz()
     bitir((5.6,-10.5,2.25),(.16,-.1,1.42),55,out,(864,864),sp,None if ad=='on' else (31,16),fst=0)
+if ad=='magaza': # Google Play öne çıkan görsel, sol yarı başlık için boş
+    kopek((.5,2.6,1.7),(0,-pi/2+.12,-.22),1.9);sicra(.5,2.6,110,1.45,.3,.5);tekne(0,(-.35,-1.5,0),math.radians(-4),.62,(-6,-12));deniz()
+    bitir((1.0,-15,2.6),(-3.0,1,2.75),41,out,(int(1024*k),int(500*k)),sp,(30,17,38),olcek=1.2)
