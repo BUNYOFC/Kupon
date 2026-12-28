@@ -1703,13 +1703,13 @@ async function route(restore = false, quiet = false) {
   view.focus({ preventScroll: true });
 }
 // ---- Aşağı çekince yenileme ----
-const pull = h('div', { id: 'pull', role: 'status' }, h('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' }, h('path', { d: SHAPES.tirtik.outer })), h('span', {}));
+const pull = h('div', { id: 'pull', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }, h('svg', { class: 'arc', viewBox: '0 0 40 40' }, h('circle', { cx: 20, cy: 20, r: 18, pathLength: 100 })), icon('pin')), h('span', {}));
 document.body.prepend(pull);
 const PULL = 64; // yenilemenin başladığı mesafe
 let refreshing = false; let hand = null;
 const drag = (d, ease = false) => {
   view.classList.toggle('settle', ease); view.style.translate = d ? `0 ${d}px` : '';
-  pull.style.opacity = Math.min(1, d / PULL); pull.style.setProperty('--turn', `${d * 3}deg`);
+  pull.style.opacity = Math.min(1, d / PULL); pull.style.setProperty('--full', Math.min(100, (d / PULL) * 100));
 };
 async function refresh() {
   if (refreshing || !me) return;
