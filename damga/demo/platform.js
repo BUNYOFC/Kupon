@@ -16,6 +16,7 @@ const KEY = 'damga-deneme-10';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
+const troubles = () => (D.problems ??= [{ id: 1, user: 'mert34', body: 'Haritada yakınlaştırınca bazen adlar geç geliyor.', device: 'Örnek telefon, 390 × 844', createdAt: Date.now() - 9 * 36e5 }]);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* yer doldu: bellekte sürer */ } };
 
 const all = [...landmarks, ...known, ...world];
@@ -136,7 +137,7 @@ function openReports() {
   const list = D.reports.map((r) => {
     const p = r.kind === 'post' && D.posts.find((x) => x.id === r.target); const c = r.kind === 'comment' && (D.comments.find((x) => x.id === r.target));
     const n = r.kind === 'user' ? r.target : (p || c)?.user; const u = D.users[n];
-    return u && { ...r, text: p ? p.note : c ? c.body : u.bio, photo: p ? p.photo : null, thumb: p ? p.thumb ?? p.photo : null, extra: p ? (p.more ?? []) : [], postId: p ? p.id : c ? c.post : null, placeId: null, username: n, admin: !!u.admin, warned: u.warned ?? 0, suspended: !!until(n), hidden: false };
+    return u && { ...r, notes: r.notes ?? (r.kind === 'comment' && r.reasons.includes('diger') ? ['Sürekli aynı soruyu yazıyor.'] : []), before: c?.before ?? null, text: p ? p.note : c ? c.body : u.bio, photo: p ? p.photo : null, thumb: p ? p.thumb ?? p.photo : null, extra: p ? (p.more ?? []) : [], postId: p ? p.id : c ? c.post : null, placeId: null, username: n, admin: !!u.admin, warned: u.warned ?? 0, suspended: !!until(n), hidden: false };
   });
   return list.filter(Boolean).sort((a, b) => b.count - a.count);
 }
@@ -161,7 +162,7 @@ const ROUTES = {
     const now = Date.now(); const today = Math.floor((now + 3 * 36e5) / 864e5) * 864e5 - 3 * 36e5; const us = Object.values(D.users);
     const count = (list, f) => ({ total: list.length, today: list.filter((x) => x[f] >= today).length });
     const perDay = (list, f) => Array.from({ length: 14 }, (_, i) => list.filter((x) => x[f] >= today - (13 - i) * 864e5 && x[f] < today - (12 - i) * 864e5).length);
-    return { users: count(us, 'createdAt'), posts: count(D.posts, 'takenAt'), comments: count(D.comments, 'createdAt'), active: us.length, reports: openReports().length, suspended: Object.keys(D.users).filter(until).length,
+    return { users: count(us, 'createdAt'), posts: count(D.posts, 'takenAt'), comments: count(D.comments, 'createdAt'), active: us.length, reports: openReports().length, problems: troubles().length, suspended: Object.keys(D.users).filter(until).length,
       noEmail: us.filter((u) => !u.email).length, days: { from: today - 13 * 864e5, users: perDay(us, 'createdAt'), posts: perDay(D.posts, 'takenAt') } };
   },
   'GET /admin/users': (_, __, q) => {
@@ -172,7 +173,7 @@ const ROUTES = {
   },
   'GET /admin/users/:': (n) => {
     boss(); if (!D.users[n]) fail('Böyle bir kullanıcı yok.');
-    return { ...member(n), comments: D.comments.filter((c) => c.user === n).length, followers: D.follows.filter(([, b]) => b === n).length, reports: openReports().filter((r) => r.username === n).length, log: D.log.filter((l) => l.target === `@${n}`).slice(0, 10) };
+    return { ...member(n), comments: D.comments.filter((c) => c.user === n).length, followers: D.follows.filter(([, b]) => b === n).length, following: D.follows.filter(([a]) => a === n).length, reports: openReports().filter((r) => r.username === n).length, log: D.log.filter((l) => l.target === `@${n}`).slice(0, 10) };
   },
   'POST /admin/users/:': (n, { action, days, reason = '' }) => {
     boss(); const u = D.users[n] ?? fail('Böyle bir kullanıcı yok.'); const why = reason.trim() && `Neden: ${reason.trim()}. `;
@@ -189,6 +190,14 @@ const ROUTES = {
     dropPost(p.id); inform(p.user, 'Damgan kaldırıldı', `${reason.trim() ? `Neden: ${reason.trim()}. ` : 'Kurallara aykırı bulundu. '}${RULES}`, '/kosullar'); log('Damga sildi', `@${p.user}`, reason.trim()); return {};
   },
   'POST /admin/announce': (_, b) => { boss(); inform(null, b.title.trim(), b.body.trim()); log('Duyuru gönderdi', '', b.title.trim()); return { sent: Object.keys(D.users).length - 1 }; },
+  'GET /admin/problems': () => { boss(); return troubles().filter((p) => D.users[p.user]).map((p) => ({ ...p, user: user(p.user) })); },
+  'POST /admin/problems/:': (id, { reply = '' }) => {
+    boss();
+    const p = troubles().find((x) => x.id === +id) ?? fail('Bu bildirim zaten kapatılmış; bulunamadı.');
+    D.problems = D.problems.filter((x) => x !== p);
+    if (reply.trim()) inform(p.user, 'Bildirdiğin sorun hakkında', reply.trim());
+    log(reply.trim() ? 'Sorun bildirimini yanıtladı' : 'Sorun bildirimini kapattı', `@${p.user}`, p.body.slice(0, 80)); return {};
+  },
   'GET /admin/log': () => { boss(); return { rows: D.log.slice(0, 100), more: false }; },
   'POST /register': (_, b) => {
     const n = b.username.trim().toLowerCase().split('@')[0];
@@ -292,12 +301,18 @@ const ROUTES = {
   'DELETE /posts/:/like': (id) => setFlag(+id, 'liked', false),
   'PUT /posts/:/save': (id) => setFlag(+id, 'saved', true),
   'DELETE /posts/:/save': (id) => setFlag(+id, 'saved', false),
-  'GET /posts/:/comments': (id) => commentsOf(+id).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, parentId: c.parentId ?? null, likes: c.likes ?? 0, liked: !!c.liked, user: user(c.user), mine: c.user === D.me, canDelete: c.user === D.me || findPost(+id).user === D.me })),
+  'GET /posts/:/comments': (id) => commentsOf(+id).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, edited: !!c.edited, parentId: c.parentId ?? null, likes: c.likes ?? 0, liked: !!c.liked, user: user(c.user), mine: c.user === D.me, canDelete: c.user === D.me || findPost(+id).user === D.me })),
   'POST /posts/:/comments': (id, b) => {
     mayWrite();
     if (!b.body.trim()) fail('Boş yorum gönderilemez.');
     const to = D.comments.find((c) => c.id === b.replyTo);
     D.comments.push({ id: ++D.next, post: +id, user: D.me, body: b.body.trim(), createdAt: Date.now(), parentId: to && (to.parentId ?? to.id) }); return {};
+  },
+  'PATCH /comments/:': (id, b) => {
+    mayWrite();
+    const c = D.comments.find((x) => x.id === +id && x.user === D.me) ?? fail('Yorum bulunamadı.');
+    if (!b.body.trim()) fail('Yorum boş olamaz.');
+    if (b.body.trim() !== c.body) { if (D.reports.some((r) => r.kind === 'comment' && r.target === c.id)) c.before ??= c.body; c.body = b.body.trim(); c.edited = true; } return {};
   },
   'DELETE /comments/:': (id) => { D.comments = D.comments.filter((c) => c.id !== +id && c.parentId !== +id); return {}; },
   'PUT /comments/:/like': (id) => { const c = D.comments.find((x) => x.id === +id); if (!c.liked) { c.liked = true; c.likes = (c.likes ?? 0) + 1; } return {}; },
@@ -334,7 +349,13 @@ const ROUTES = {
     D.asked = D.asked.filter((x) => x !== n); D.follows = D.follows.filter(([a, b]) => a !== D.me || b !== n); return {}; },
   'PUT /users/:/block': (n) => { D.blocks.push(n); D.follows = D.follows.filter(([a, b]) => !(a === D.me && b === n) && !(a === n && b === D.me)); return {}; },
   'DELETE /users/:/block': (n) => { D.blocks = D.blocks.filter((x) => x !== n); return {}; },
-  'POST /reports': () => ({}),
+  'POST /reports': (_, { kind, id, reason, note = '' }) => {
+    const old = D.reports.find((r) => r.kind === kind && r.target === id);
+    if (old?.byMe || kind === 'tip') return {};
+    if (old) { old.count++; old.byMe = true; if (!old.reasons.includes(reason)) old.reasons.push(reason); if (note.trim()) old.notes = [...(old.notes ?? []), note.trim()]; } else D.reports.push({ id: ++D.next, kind, target: id, reasons: [reason], notes: note.trim() ? [note.trim()] : [], count: 1, byMe: true, createdAt: Date.now() });
+    return {};
+  },
+  'POST /problems': (_, b) => { if (b.body.trim().length < 5) fail('Ne olduğunu birkaç kelimeyle yaz.'); troubles().push({ id: ++D.next, user: D.me, body: b.body.trim(), device: b.device ?? '', createdAt: Date.now() }); return {}; },
   'GET /landmarks': (_, __, q) => {
     const dull = (l) => ['ucak', 'tren', 'stadyum', 'baraj'].includes(l.mark);
     const list = all.filter((l) => !l.country && l.city === q.get('city')).sort((a, b) => dull(a) - dull(b));

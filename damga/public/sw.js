@@ -1,6 +1,6 @@
 // Uygulama dosyaları telefonda da durur: internet yokken açılır, fotoğraf çekilir. Bildirimler de buradan gösterilir.
 const CACHE = 'damga-kabuk';
-const SHELL = ['/', '/app.js', '/platform.js', '/outbox.js', '/map.js', '/viewer.js', '/countries.js', '/badges.js', '/legal.js', '/atlas.js', '/provinces.js', '/marks.js', '/recap.js', '/look.js', '/style.css', '/ink.png',
+const SHELL = ['/', '/app.js', '/platform.js', '/outbox.js', '/map.js', '/viewer.js', '/story.js', '/countries.js', '/badges.js', '/legal.js', '/atlas.js', '/provinces.js', '/marks.js', '/recap.js', '/look.js', '/style.css', '/ink.png',
   '/figtree-latin.woff2', '/figtree-latin-ext.woff2', '/icon.svg', '/icon-192.png', '/app.webmanifest'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

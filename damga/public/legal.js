@@ -13,7 +13,7 @@ export const LEGAL = {
     ['Hangi verileri işliyoruz?', [
       'Hesap: kullanıcı adı, hesabına bağladığın e-posta, şifrenin geri çevrilemeyen özeti; istersen ad, profil fotoğrafı ve hakkında yazısı.',
       'Paylaşımlar: fotoğraf, açıklama, mekanın adı ve bulunduğu yer, çekim tarihi ve saati, birlikte gittiğin kişiler; mekanlara verdiğin puan ve ipuçları.',
-      'Etkileşimler: takip, beğeni, yorum, kaydetme, gidilecekler listesi, takip istekleri, sessize alma, engelleme ve şikâyetler; hesabına verilen uyarı ve askı kayıtları; yöneticilerin hesabın hakkında yaptığı işlemler.',
+      'Etkileşimler: takip, beğeni, yorum, kaydetme, gidilecekler listesi, takip istekleri, sessize alma, engelleme ve şikâyetler (yazdığın açıklamayla birlikte); bize bildirdiğin sorunlar ve o an kullandığın tarayıcı ile ekran bilgisi; hesabına verilen uyarı ve askı kayıtları; yöneticilerin hesabın hakkında yaptığı işlemler.',
       'Konum: fotoğraf çekerken, yalnızca mekanı bulmak için. Koordinatların hesabınla birlikte kaydedilmez; paylaştığın mekanın adı kaydedilir. “Yakınımda” özelliği konumunu yalnızca telefonunda kullanır.',
       'Teknik veriler: oturum çerezi, bildirimlere izin verirsen cihazının bildirim adresi, kötüye kullanımı önlemek için kısa süre bellekte tutulan IP adresi.',
     ]],
@@ -30,7 +30,7 @@ export const LEGAL = {
       'Mekan adını bulmak için yaklaşık 10 metreye yuvarlanan koordinat, kimliğin olmadan OpenStreetMap adres servisine (yurt dışı) gönderilir. Aynı noktayı yeniden sormamak için bu yuvarlanmış nokta ve gelen adres, kime ait olduğu yazılmadan en fazla 90 gün saklanır.',
       'E-posta doğrulama ve şifre yenileme için e-posta adresin e-posta hizmet sağlayıcımıza (yurt dışı) iletilir.',
       'Bildirimlere izin verdiysen içerik, şifrelenmiş olarak tarayıcının bildirim servisinden (Google, Apple, Mozilla ya da Microsoft; yurt dışı) geçer.',
-      'Yöneticilerimiz, şikâyetleri incelemek ve kuralları uygulamak için profilini, üyelik bilgilerini, e-postanın gizlenmiş hâlini (a***@ornek.com) ve şikâyet edilen içerikleri görebilir.',
+      'Yöneticilerimiz, şikâyetleri incelemek ve kuralları uygulamak için profilini, üyelik bilgilerini, e-postanın gizlenmiş hâlini (a***@ornek.com), şikâyet edilen içerikleri ve bildirdiğin sorunları görebilir.',
       'Verilerin barındırma hizmeti aldığımız şirketin sunucularında saklanır. Verilerini satmayız, reklam için kullanmayız.',
     ]],
     ['Ne kadar saklanır?', 'Verilerin hesabın açık olduğu sürece saklanır. Ayarlar’dan hesabını sildiğinde profilin, fotoğrafların, yorumların ve beğenilerin silinir. Oturumlar 60 gün kullanılmazsa kapanır; şifre yenileme bağlantıları 1 saat, e-posta doğrulama bağlantıları 3 gün geçerlidir. Kurallara aykırılık nedeniyle kapatılan hesabın e-postasının geri çevrilemeyen özeti, yeniden hesap açılmasını önlemek için 1 yıl tutulur. Yöneticilerin yaptığı işlemlerin kaydı (kullanıcı adı, işlem ve nedeni) 1 yıl saklanır. Güvenlik yedeklerinde silinen veritabanı kayıtları en fazla 7, fotoğraflar en fazla 30 gün daha kalır. Kanunun saklamamızı zorunlu kıldığı kayıtlar bu sürelerin dışındadır.'],

@@ -1,5 +1,5 @@
 // Yönetim panelinin adresleri. Yalnızca yöneticiler; kendi şifresini belirlemiş ve e-postasını bağlamış olmalıdır.
-import { accountAction, erasePost } from './moderation.js';
+import { accountAction, addNotice, erasePost } from './moderation.js';
 
 const DAY = 864e5;
 const PAGE = 30;
@@ -36,7 +36,7 @@ export function adminRoutes({ db, q, fail, text, limit, checkPassword, announce,
       return { users: count('users', 'created_at'), posts: count('posts', 'rank'), comments: count('comments', 'created_at'),
         active: one('SELECT COUNT(DISTINCT user_id) AS n FROM sessions WHERE expires_at > ?', now + (sessionDays - 7) * DAY),
         reports: one('SELECT COUNT(*) AS n FROM (SELECT 1 FROM reports GROUP BY kind, target_id)'), suspended: one('SELECT COUNT(*) AS n FROM users WHERE suspended_until > ?', now),
-        noEmail: one('SELECT COUNT(*) AS n FROM users WHERE email IS NULL'), days: { from: today - 13 * DAY, users: perDay('users', 'created_at'), posts: perDay('posts', 'rank') } };
+        problems: one('SELECT COUNT(*) AS n FROM problems'), noEmail: one('SELECT COUNT(*) AS n FROM users WHERE email IS NULL'), days: { from: today - 13 * DAY, users: perDay('users', 'created_at'), posts: perDay('posts', 'rank') } };
     }],
     ['GET', '/api/admin/users', ({ me, query }) => {
       boss(me);
@@ -51,7 +51,7 @@ export function adminRoutes({ db, q, fail, text, limit, checkPassword, announce,
     ['GET', '/api/admin/users/:name', ({ me, params }) => {
       boss(me);
       const u = find(params.name);
-      return { ...shape(u), comments: one('SELECT COUNT(*) AS n FROM comments WHERE user_id = ?', u.id), followers: one('SELECT COUNT(*) AS n FROM follows WHERE followed_id = ?', u.id),
+      return { ...shape(u), comments: one('SELECT COUNT(*) AS n FROM comments WHERE user_id = ?', u.id), followers: one('SELECT COUNT(*) AS n FROM follows WHERE followed_id = ?', u.id), following: one('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?', u.id),
         reports: one("SELECT COUNT(*) AS n FROM reports r WHERE (kind = 'user' AND target_id = :id) OR (kind = 'post' AND target_id IN (SELECT id FROM posts WHERE user_id = :id)) OR (kind = 'comment' AND target_id IN (SELECT id FROM comments WHERE user_id = :id)) OR (kind = 'tip' AND target_id IN (SELECT id FROM tips WHERE user_id = :id))", { id: u.id }),
         log: q('SELECT admin, action, detail, created_at AS createdAt FROM admin_log WHERE target = ? ORDER BY id DESC LIMIT 10').all(`@${u.username}`) };
     }],
@@ -104,6 +104,21 @@ export function adminRoutes({ db, q, fail, text, limit, checkPassword, announce,
         step();
       }
       return { sent: Number(changes) };
+    }],
+    ['GET', '/api/admin/problems', ({ me }) => {
+      boss(me);
+      return q('SELECT p.id, p.body, p.device, p.created_at AS createdAt, u.username, u.name, u.avatar, u.official FROM problems p JOIN users u ON u.id = p.user_id ORDER BY p.id LIMIT 100').all()
+        .map((p) => ({ id: p.id, body: p.body, device: p.device, createdAt: p.createdAt, user: shapeUser(p) }));
+    }],
+    // Kapatılan bildirim silinir; yanıt yazıldıysa kişinin Bildirimler sayfasına düşer.
+    ['POST', '/api/admin/problems/:id', ({ me, params, body }) => {
+      boss(me);
+      const p = q('SELECT p.user_id AS userId, p.body, u.username FROM problems p JOIN users u ON u.id = p.user_id WHERE p.id = ?').get(params.id) ?? fail(404, 'Bu bildirim zaten kapatılmış.');
+      const reply = text(body.reply, 400, 'Yanıt');
+      q('DELETE FROM problems WHERE id = ?').run(params.id);
+      if (reply) announce([addNotice(db, p.userId, 'Bildirdiğin sorun hakkında', reply)]);
+      log(me, reply ? 'Sorun bildirimini yanıtladı' : 'Sorun bildirimini kapattı', `@${p.username}`, p.body.slice(0, 80));
+      return {};
     }],
     ['GET', '/api/admin/log', ({ me, query }) => {
       boss(me);

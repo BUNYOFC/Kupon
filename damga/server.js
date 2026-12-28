@@ -193,6 +193,17 @@ CREATE TABLE admin_log (
 CREATE INDEX admin_log_target ON admin_log(target);
 PRAGMA user_version = 7;
 `;
+// Sürüm 8: yorum düzenleme, şikâyete açıklama, sorun bildirme
+const VOICE = `
+ALTER TABLE comments ADD COLUMN edited_at INTEGER;
+ALTER TABLE comments ADD COLUMN reported_body TEXT;
+ALTER TABLE reports ADD COLUMN note TEXT NOT NULL DEFAULT '';
+CREATE TABLE problems (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+  body TEXT NOT NULL, device TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX problems_user ON problems(user_id);
+PRAGMA user_version = 8;
+`;
 /** Resmi hesap sanılmasın diye alınamayan adlar; nokta, alt çizgi ve rakamlar yok sayılır. */
 const RESERVED = new Set(['damga', 'damgaapp', 'damgaresmi', 'resmidamga', 'damgadestek', 'damgayonetim', 'damgaekibi', 'admin', 'administrator', 'yonetim', 'yonetici', 'moderator', 'destek', 'resmi', 'resmihesap', 'official', 'support']);
 const reserved = (name) => RESERVED.has(name.replace(/[^a-z]/g, ''));
@@ -266,6 +277,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
   if (db.prepare('PRAGMA user_version').get().user_version < 5) db.exec(`BEGIN; ${READY} COMMIT;`);
   if (db.prepare('PRAGMA user_version').get().user_version < 6) db.exec(`BEGIN; ${GROWN} COMMIT;`);
   if (db.prepare('PRAGMA user_version').get().user_version < 7) db.exec(`BEGIN; ${OFFICIAL} COMMIT;`);
+  if (db.prepare('PRAGMA user_version').get().user_version < 8) db.exec(`BEGIN; ${VOICE} COMMIT;`);
   const push = pusher ?? createPush(path.join(dataDir, 'push-key.json'), publicUrl ?? 'https://damga.invalid');
   db.function('sade', { deterministic: true }, fold); // Türkçe harf farkı gözetmeden aramak için
   const statements = new Map();
@@ -668,7 +680,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       const posts = all('SELECT p.id, p.photo AS fotograf, p.note AS aciklama, pl.name AS mekan, pl.district AS ilce, pl.city AS il, p.taken_at AS tarih, p.tz AS saatDilimi FROM posts p JOIN places pl ON pl.id = p.place_id WHERE p.user_id = :id ORDER BY p.id');
       const names = (sql) => all(sql).map((r) => r.ad);
       const data = { kullaniciAdi: me.username, ad: me.name, hakkinda: me.bio, eposta: me.email, kayitTarihi: new Date(me.created_at).toISOString(), profilFotografi: me.avatar,
-        gizliHesap: !!me.private, damgalar: when(posts), mekanYorumlari: when(all('SELECT pl.name AS mekan, t.stars AS puan, t.body AS yorum, t.created_at AS tarih FROM tips t JOIN places pl ON pl.id = t.place_id WHERE t.user_id = :id')), yorumlar: when(all('SELECT post_id AS damga, body AS yorum, created_at AS tarih FROM comments WHERE user_id = :id ORDER BY id')),
+        gizliHesap: !!me.private, damgalar: when(posts), sorunBildirimleri: when(all('SELECT body AS yazi, device AS cihaz, created_at AS tarih FROM problems WHERE user_id = :id')), mekanYorumlari: when(all('SELECT pl.name AS mekan, t.stars AS puan, t.body AS yorum, t.created_at AS tarih FROM tips t JOIN places pl ON pl.id = t.place_id WHERE t.user_id = :id')), yorumlar: when(all('SELECT post_id AS damga, body AS yorum, created_at AS tarih FROM comments WHERE user_id = :id ORDER BY id')),
         begenilenDamgalar: names('SELECT post_id AS ad FROM likes WHERE user_id = :id'), kaydedilenDamgalar: names('SELECT post_id AS ad FROM saves WHERE user_id = :id'),
         gidilecekler: names('SELECT place_key AS ad FROM wishes WHERE user_id = :id').map((k) => atlas.get(k)?.name ?? k),
         takipEdilenler: names('SELECT u.username AS ad FROM follows f JOIN users u ON u.id = f.followed_id WHERE f.follower_id = :id'),
@@ -923,12 +935,12 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
     }],
     ['GET', '/api/posts/:id/comments', ({ me, params, query }) => {
       getPost(params.id, me);
-      return q(`SELECT c.id, c.body, c.created_at AS createdAt, c.parent_id AS parentId, u.username, u.name, u.avatar,
+      return q(`SELECT c.id, c.body, c.created_at AS createdAt, c.edited_at AS editedAt, c.parent_id AS parentId, u.username, u.name, u.avatar,
           (SELECT COUNT(*) FROM comment_likes WHERE comment_id = c.id) AS likes, EXISTS (SELECT 1 FROM comment_likes WHERE comment_id = c.id AND user_id = :me) AS liked,
           c.user_id = :me AS mine, (c.user_id = :me OR p.user_id = :me) AS canDelete
         FROM comments c JOIN users u ON u.id = c.user_id JOIN posts p ON p.id = c.post_id
         WHERE c.post_id = :id AND c.id > :after AND ${visible('c.user_id')} AND ${unheld('c')} ORDER BY c.id LIMIT ${COMMENTS}`).all({ me: me.id, id: params.id, after: Number(query.get('after')) || 0 })
-        .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, parentId: c.parentId, likes: c.likes, liked: !!c.liked, user: shapeUser(c), mine: !!c.mine, canDelete: !!c.canDelete }));
+        .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, edited: !!c.editedAt, parentId: c.parentId, likes: c.likes, liked: !!c.liked, user: shapeUser(c), mine: !!c.mine, canDelete: !!c.canDelete }));
     }],
     ['POST', '/api/posts/:id/comments', ({ me, params, body }) => {
       mustBeVerified(me);
@@ -956,6 +968,20 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
     ['DELETE', '/api/comments/:id/like', ({ me, params }) => {
       q('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').run(params.id, me.id);
       unnotify(me.id, 'clike', 'comment_id', params.id);
+      return {};
+    }],
+    ['PATCH', '/api/comments/:id', ({ me, params, body }) => {
+      mustBeVerified(me);
+      const c = q('SELECT id, post_id AS postId, parent_id AS parentId, body FROM comments WHERE id = ? AND user_id = ?').get(params.id, me.id) ?? fail(404, 'Yorum bulunamadı.');
+      getPost(c.postId, me);
+      const t = text(body.body, 500, 'Yorum') || fail(400, 'Yorum boş olamaz.');
+      if (t === c.body) return {};
+      // Şikâyet edilmiş yorumun ilk hâli incelemede görünür. Değişen yorum yeniden kendiliğinden gizlenebilir.
+      q(`UPDATE comments SET body = :body, edited_at = :now, cleared_at = NULL, reported_body = COALESCE(reported_body,
+        CASE WHEN EXISTS (SELECT 1 FROM reports WHERE kind = 'comment' AND target_id = :id) THEN body END) WHERE id = :id`).run({ id: c.id, body: t, now: Date.now() });
+      const before = mentions(c.body);
+      const parent = c.parentId && q('SELECT user_id AS id FROM comments WHERE id = ?').get(c.parentId)?.id;
+      notifyMentions([...mentions(t)].filter((n) => !before.has(n)), me, new Set([ownerOf(c.postId), parent]), c.postId, c.id);
       return {};
     }],
     ['DELETE', '/api/comments/:id', ({ me, params }) => {
@@ -1011,9 +1037,9 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       return { places: rows.slice(0, PLACES), more: rows.length > PLACES };
     }],
     ...[['followers', 'follower_id', 'followed_id'], ['following', 'followed_id', 'follower_id']].map(([list, who, of]) =>
-      ['GET', `/api/users/:name/${list}`, ({ me, params }) => q(`${LIST_USER} JOIN follows f ON f.${who} = u.id
-        WHERE f.${of} = :id AND ${visible('u.id')} ORDER BY f.created_at DESC LIMIT 500`)
-        .all({ me: me.id, id: open(params.name, me).id }).map(shapeListed)]),
+      ['GET', `/api/users/:name/${list}`, ({ me, params, query }) => q(`${LIST_USER} JOIN follows f ON f.${who} = u.id
+        WHERE f.${of} = :id AND ${visible('u.id')} AND (:term = '' OR instr(sade(u.username || ' ' || u.name), :term) > 0) ORDER BY f.created_at DESC LIMIT 500`)
+        .all({ me: me.id, id: open(params.name, me).id, term: fold((query.get('q') ?? '').trim().slice(0, 40)) }).map(shapeListed)]),
     ['PUT', '/api/users/:name/follow', ({ me, params }) => {
       const u = getUser(params.name, me);
       if (u.id === me.id) fail(400, 'Kendini takip edemezsin.');
@@ -1054,15 +1080,25 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
     }],
     ['POST', '/api/reports', ({ me, body }) => {
       if (!REASONS.includes(body.reason)) fail(400, 'Bir neden seç.');
+      const note = text(body.note, 300, 'Açıklama');
       let id;
       if (body.kind === 'post') ({ id } = getPost(Number(body.id), me));
       else if (body.kind === 'user') ({ id } = getUser(String(body.id), me));
       else if (body.kind === 'comment') id = q('SELECT id FROM comments WHERE id = ?').get(Number(body.id))?.id;
       else if (body.kind === 'tip') id = q('SELECT id FROM tips WHERE id = ?').get(Number(body.id))?.id;
       if (!id) fail(404, 'Şikâyet edilen içerik bulunamadı.');
-      const r = q('INSERT INTO reports (reporter_id, kind, target_id, reason, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-        .run(me.id, body.kind, id, body.reason, Date.now());
+      const r = q('INSERT INTO reports (reporter_id, kind, target_id, reason, note, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+        .run(me.id, body.kind, id, body.reason, note, Date.now());
       if (r.changes) triage(body.kind, id);
+      return {};
+    }],
+    // Uygulamayla ilgili sorunlar yönetim paneline düşer.
+    ['POST', '/api/problems', ({ me, body }) => {
+      const t = text(body.body, 600, 'Yazdığın');
+      if (t.length < 5) fail(400, 'Ne olduğunu birkaç kelimeyle yaz.');
+      limit(`sorun|${me.id}`, 5, DAY, 'Bugün yeterince bildirim gönderdin. Yarın yine yazabilirsin.');
+      q('INSERT INTO problems (user_id, body, device, created_at) VALUES (?, ?, ?, ?)').run(me.id, t, text(body.device, 300, 'Cihaz bilgisi'), Date.now());
+      for (const a of q('SELECT id FROM users WHERE admin = 1 AND id <> ?').all(me.id)) tell(a.id, 'Yeni sorun bildirimi', t.slice(0, 140), '/yonetim/sorunlar');
       return {};
     }],
     ['GET', '/api/reports', ({ me }) => { admin.boss(me); return listReports(db).map((r) => ({ ...r, photo: r.photo && `/photos/${r.photo}`, thumb: r.photo && thumbOf(r.photo), extra: r.extra.map((f) => `/photos/${f}`) })); }],

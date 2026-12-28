@@ -950,3 +950,45 @@ test('yönetim paneli: üyeler, işlemler, kayıt', async (t) => {
   assert.deepEqual((await damga('GET', '/api/admin/log')).body.rows.map((r) => `${r.admin} ${r.action} ${r.target}`.trim()), ['damga Yöneticiliği kaldırdı @ayse', 'damga Hesabı sildi @can', 'damga Duyuru gönderdi',
     'ayse Damga sildi @can', 'damga Yönetici yaptı @ayse', 'damga Askıyı kaldırdı @can', 'damga Askıya aldı @can']);
 });
+
+test('yorum düzenlenir; şikâyet edilmişse ilk hâli incelemede görünür', async (t) => {
+  const client = await start(t); const [ayse, can, sef] = [await signup(client, 'ayse'), await signup(client, 'can'), await signup(client, 'sef')];
+  const db = new DatabaseSync(path.join(start.dataDir, 'damga.db')); db.exec("UPDATE users SET admin = 1 WHERE username = 'sef'"); db.close();
+  const { body: post } = await ayse('POST', '/api/posts', base);
+  const { body: { id } } = await can('POST', `/api/posts/${post.id}/comments`, { body: 'Kötü söz' });
+  assert.equal((await ayse('PATCH', `/api/comments/${id}`, { body: 'Benim değil' })).status, 404);
+  assert.equal((await can('PATCH', `/api/comments/${id}`, { body: '  ' })).status, 400);
+  assert.equal((await ayse('POST', '/api/reports', { kind: 'comment', id, reason: 'diger', note: 'x'.repeat(301) })).status, 400);
+  assert.equal((await ayse('POST', '/api/reports', { kind: 'comment', id, reason: 'diger', note: ' Hep aynısını yazıyor ' })).status, 200);
+  assert.equal((await can('PATCH', `/api/comments/${id}`, { body: 'Güzel @sef' })).status, 200);
+  assert.equal((await can('PATCH', `/api/comments/${id}`, { body: 'Çok güzel @sef' })).status, 200);
+  const [c] = (await ayse('GET', `/api/posts/${post.id}/comments`)).body; assert.deepEqual([c.body, c.edited], ['Çok güzel @sef', true]);
+  const [r] = (await sef('GET', '/api/reports')).body; assert.deepEqual([r.text, r.before, r.notes], ['Çok güzel @sef', 'Kötü söz', ['Hep aynısını yazıyor']]);
+  assert.equal(JSON.stringify((await sef('GET', '/api/notifications')).body).split('"kind":"mention"').length, 2); // ikinci düzenleme yeniden haber vermez
+  await sef('POST', `/api/reports/${r.id}`, { action: 'kapat' });
+  await ayse('POST', '/api/reports', { kind: 'comment', id, reason: 'spam' });
+  const [again] = (await sef('GET', '/api/reports')).body; assert.deepEqual([again.before, again.notes], [null, []]);
+});
+
+test('sorun bildirimi yöneticiye düşer, yanıt kişiye gider', async (t) => {
+  const client = await start(t); const [can, sef] = [await signup(client, 'can'), await signup(client, 'sef')];
+  const db = new DatabaseSync(path.join(start.dataDir, 'damga.db')); db.exec("UPDATE users SET admin = 1 WHERE username = 'sef'"); db.close();
+  assert.equal((await can('POST', '/api/problems', { body: 'x' })).status, 400);
+  assert.equal((await can('POST', '/api/problems', { body: 'Kamera açılmıyor', device: 'Deneme' })).status, 200);
+  assert.equal((await can('GET', '/api/admin/problems')).status, 404);
+  const [p] = (await sef('GET', '/api/admin/problems')).body; assert.deepEqual([p.body, p.device, p.user.username], ['Kamera açılmıyor', 'Deneme', 'can']);
+  assert.equal((await sef('GET', '/api/admin')).body.problems, 1);
+  assert.equal((await can('POST', `/api/admin/problems/${p.id}`, {})).status, 404);
+  assert.equal((await sef('POST', `/api/admin/problems/${p.id}`, { reply: 'Düzelttik.' })).status, 200);
+  assert.equal((await sef('POST', `/api/admin/problems/${p.id}`, {})).status, 404);
+  assert.match(JSON.stringify((await can('GET', '/api/notifications')).body), /Düzelttik\./);
+  for (let i = 0; i < 4; i++) await can('POST', '/api/problems', { body: 'Yine aynı sorun' });
+  assert.equal((await can('POST', '/api/problems', { body: 'Yine aynı sorun' })).status, 429);
+});
+
+test('takipçi listesinde ad aranır', async (t) => {
+  const client = await start(t); const [ayse, can, ece] = [await signup(client, 'ayse'), await signup(client, 'can'), await signup(client, 'ece')];
+  await can('PUT', '/api/users/ayse/follow'); await ece('PUT', '/api/users/ayse/follow');
+  assert.deepEqual((await ayse('GET', '/api/users/ayse/followers?q=EC')).body.map((u) => u.username), ['ece']);
+  assert.equal((await ayse('GET', '/api/users/ayse/followers')).body.length, 2);
+});

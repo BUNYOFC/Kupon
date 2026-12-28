@@ -17,7 +17,7 @@ export function mailHash(email) {
 }
 
 export function listReports(db) {
-  return db.prepare(`SELECT MIN(r.id) AS id, r.kind, r.target_id AS target, COUNT(*) AS count, GROUP_CONCAT(DISTINCT r.reason) AS reasons, MIN(r.created_at) AS createdAt,
+  return db.prepare(`SELECT MIN(r.id) AS id, r.kind, r.target_id AS target, COUNT(*) AS count, GROUP_CONCAT(DISTINCT r.reason) AS reasons, json_group_array(r.note) FILTER (WHERE r.note <> '') AS notes, c.reported_body AS before, MIN(r.created_at) AS createdAt,
       COALESCE(p.note, c.body, t.body, u.bio) AS text, p.photo, (SELECT json_group_array(photo) FROM post_photos WHERE post_id = p.id) AS extra, COALESCE(p.id, c.post_id) AS postId, t.place_id AS placeId,
       w.username, w.admin, w.warned, w.suspended_until AS suspendedUntil, COALESCE(p.hidden_at, c.hidden_at, t.hidden_at) AS hiddenAt
     FROM reports r LEFT JOIN posts p ON r.kind = 'post' AND p.id = r.target_id
@@ -26,7 +26,7 @@ export function listReports(db) {
     LEFT JOIN users u ON r.kind = 'user' AND u.id = r.target_id
     JOIN users w ON w.id = COALESCE(p.user_id, c.user_id, t.user_id, u.id)
     GROUP BY r.kind, r.target_id ORDER BY count DESC, id LIMIT 100`).all()
-    .map(({ hiddenAt, extra, ...r }) => ({ ...r, extra: JSON.parse(extra), reasons: r.reasons.split(','), admin: !!r.admin, hidden: !!hiddenAt, suspended: r.suspendedUntil > Date.now() }));
+    .map(({ hiddenAt, extra, notes, ...r }) => ({ ...r, extra: JSON.parse(extra), notes: JSON.parse(notes).slice(0, 10), reasons: r.reasons.split(','), admin: !!r.admin, hidden: !!hiddenAt, suspended: r.suspendedUntil > Date.now() }));
 }
 
 export function removePhotoFiles(photoDir, name) {
@@ -71,6 +71,7 @@ export function resolveReport(db, photoDir, id, action) {
     }
     for (const u of reporters) if (u !== owner?.id) told.push(addNotice(db, u, 'Şikâyetin sonuçlandı', action === 'kapat' ? 'İnceledik, kurallara aykırı bir şey bulmadık. Rahatsız oluyorsan kişiyi engelleyebilirsin.' : 'İnceledik ve gereken işlemi yaptık. Haber verdiğin için teşekkürler.'));
     db.prepare('DELETE FROM reports WHERE kind = ? AND target_id = ?').run(r.kind, r.target_id);
+    if (r.kind === 'comment') db.prepare('UPDATE comments SET reported_body = NULL WHERE id = ?').run(r.target_id);
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
   for (const f of files) removePhotoFiles(photoDir, f);
