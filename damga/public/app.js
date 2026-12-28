@@ -836,8 +836,8 @@ async function recapPage(y) {
 }
 const story = (place) => h('section', { class: 'story' }, h('h2', {}, 'Mekanın hikâyesi'), tellStory(place));
 
-async function suggestions(title) {
-  const us = await api('GET', '/suggestions');
+async function suggestions(title, skip = []) {
+  const us = (await api('GET', '/suggestions')).filter((u) => !skip.includes(u.username));
   return us.length ? h('section', {}, h('h2', { class: 'pad' }, title), h('ul', { class: 'cards' }, us.map((u) => h('li', {},
     h('a', { href: `/u/${u.username}` }, avatar(u, 'mid'), h('b', { class: 'line' }, u.username), h('span', { class: 'soft line' }, u.name || 'Damga’da')), followButton(u))))) : '';
 }
@@ -903,51 +903,108 @@ async function feed() {
     me.suspendedUntil > Date.now() && h('p', { class: 'state pad' }, icon('ban'), h('span', { class: 'grow' }, `Hesabın ${fmt(me.suspendedUntil, undefined, { day: 'numeric', month: 'long' })} gününe kadar askıda. Paylaşım ve yorum yapamazsın.`)), me.needsEmail && h('a', { class: 'state', href: '/ayarlar/eposta' }, icon('mail'), h('span', { class: 'grow' }, 'E-postanı bağla. Paylaşım ve yorum için gerekli.'), icon('next')), await waitingBanner(), panel);
 }
 
+// ---- Keşfet ve arama ----
+const recentKey = () => `aramalar:${me.username}`;
+const recentTerms = () => { try { return JSON.parse(stored(recentKey()) || '[]'); } catch { return []; } };
+const typeGlyph = (marks) => h('svg', { class: 'i', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: GLYPHS[marks[0]] }));
 async function explore() {
-  const results = h('ul', { class: 'list pad', 'aria-live': 'polite', hidden: true });
-  const [places, tours, sug, grid] = await Promise.all([api('GET', '/places'), api('GET', '/routes'), suggestions('Takip edebileceklerin'),
+  const results = h('div', { class: 'found', 'aria-live': 'polite', hidden: true });
+  const [places, tours, sug, own, grid] = await Promise.all([api('GET', '/places'), api('GET', '/routes'), suggestions('Takip edebileceklerin'), api('GET', `/users/${me.username}`),
     postList({}, gridItem, 'grid', () => emptyBox('Henüz damga yok', 'İlk fotoğrafı sen çek.', true, 'camera'))]);
-  const main = h('div', {}, h('div', { class: 'pad row maplinks' }, h('a', { class: 'btn alt grow', href: '/harita' }, icon('map'), 'Harita'), h('a', { class: 'btn alt grow', href: '/harita/yakin' }, icon('near'), 'Yakınımda')),
-    places.length > 0 && h('section', {}, h('h2', { class: 'pad' }, 'Popüler yerler'), h('ul', { class: 'covers' }, places.map((p) => h('li', {}, h('a', { href: `/m/${p.id}` },
-      h('img', { src: p.cover, alt: '', loading: 'lazy' }), h('span', {}, h('b', {}, p.name), `${num(p.posts)} damga`)))))),
+  const kinds = h('ul', { class: 'kinds' }, TYPES.map(([k, label, marks]) => h('li', { class: `tint-${markOf({ mark: marks[0], name: '' }).tint}` }, h('button', { onclick: () => { setType(k); open(); } }, h('span', { class: 'round' }, typeGlyph(marks)), h('span', {}, label)))));
+  const main = h('div', {}, kinds,
+    places.length > 0 && h('section', {}, h('h2', { class: 'pad' }, 'Popüler yerler'), h('ul', { class: 'covers top' }, places.map((p, i) => h('li', {}, h('a', { href: `/m/${p.id}` },
+      h('img', { src: p.cover, alt: '', loading: 'lazy' }), h('i', { class: 'rank', 'aria-hidden': 'true' }, i + 1), h('span', {}, h('b', {}, p.name), [p.city ?? land(p.country), `${num(p.posts)} damga`].filter(Boolean).join(', '))))))),
+    h('section', {}, h('h2', { class: 'pad' }, 'Senin haritan'), h('div', { class: 'card atlas' }, turkeyMap(own), h('div', { class: 'row maplinks' }, h('a', { class: 'btn alt grow', href: '/harita' }, icon('map'), 'Harita'), h('a', { class: 'btn alt grow', href: '/harita/yakin' }, icon('near'), 'Yakınımda')))),
     h('section', {}, h('h2', { class: 'pad' }, 'Rotalar'), tourCards(tours)), sug, h('h2', { class: 'pad' }, 'Yeni damgalar'), grid);
-  let timer; let seq = 0;
-  let type = '';
+  let timer; let seq = 0; let type = '';
+  const group = (title, rows, end) => h('section', {}, h('div', { class: 'row head' }, h('h2', { class: 'grow' }, title), end), h('ul', { class: 'list card' }, rows));
+  /** Kutuya dokunulduğunda, henüz bir şey yazılmadan görünen öneriler */
+  const ideas = () => {
+    const terms = recentTerms();
+    results.replaceChildren(...(terms.length ? [h('section', {}, h('div', { class: 'row head' }, h('h2', { class: 'grow' }, 'Son aramalar'), h('button', { class: 'plainlink', onclick: () => { store(recentKey(), '[]'); ideas(); input.focus(); } }, 'Temizle')),
+      h('div', { class: 'terms' }, terms.map((t) => h('button', { class: 'pill', onclick: () => { input.value = t; run(); } }, icon('clock'), h('span', { class: 'line' }, t)))))] : []),
+      ...(places.length ? [group('Popüler yerler', places.slice(0, 6).map(placeRow))] : []));
+  };
   const run = async () => {
     const n = ++seq; const term = input.value.trim(); const c = city.value;
-    const on = !!(term || c || type);
-    main.hidden = on; results.hidden = !on;
-    if (!on) return;
+    if (!term && !c && !type) { ideas(); return; }
     try {
       const [users, found] = await Promise.all([term && !c && !type ? api('GET', `/users?q=${encodeURIComponent(term)}`) : [], term.startsWith('@') ? [] : api('GET', `/places?${new URLSearchParams({ q: term, city: c, type })}`)]);
       if (n !== seq) return;
-      results.replaceChildren(...users.map(userRow), ...found.map(placeRow));
-      if (!results.children.length) results.append(h('li', {}, emptyBox('Sonuç yok', term ? `“${term}” için bir şey bulamadık. Daha kısa yazmayı ya da süzgeçleri kaldırmayı dene.` : 'Bu süzgeçlere uyan yer yok.', null, 'search')));
+      results.replaceChildren(...(users.length ? [group('Kişiler', users.map(userRow))] : []), ...(found.length ? [group('Yerler', found.map(placeRow))] : []));
+      if (!results.children.length) {
+        results.append(emptyBox('Sonuç yok', term ? `“${term}” için bir şey bulamadık.${c || type ? '' : ' Daha kısa yazmayı dene.'}` : 'Bu süzgeçlere uyan yer yok.',
+          (c || type) && h('button', { class: 'btn alt', onclick: () => { city.value = ''; city.classList.remove('chosen'); setType(''); run(); } }, 'Süzgeçleri kaldır'), 'search'));
+      }
     } catch (e) { toast(e.message); }
   };
-  const input = h('input', { type: 'search', placeholder: 'Kişi ya da yer ara', 'aria-label': 'Kişi ya da yer ara', autocapitalize: 'none', oninput: () => { clearTimeout(timer); timer = setTimeout(run, 250); } });
+  const show = (on) => { main.hidden = on; results.hidden = filters.hidden = cancel.hidden = !on; };
+  const open = () => { if (results.hidden) { show(true); scrollTo(0, 0); } run(); };
+  const shut = () => { seq++; clearTimeout(timer); input.value = ''; city.value = ''; city.classList.remove('chosen'); setType(''); input.blur(); show(false); scrollTo(0, 0); };
+  const setType = (k) => { type = k; chips.forEach((b, i) => b.setAttribute('aria-pressed', TYPES[i][0] === type)); };
+  // Yalnızca bir sonuca dokunulan aramalar hatırlanır, yarım yazılanlar değil.
+  results.addEventListener('click', (e) => {
+    const term = input.value.trim();
+    if (term.length > 1 && e.target.closest('a')) store(recentKey(), JSON.stringify([term, ...recentTerms().filter((t) => fold(t) !== fold(term))].slice(0, 8)));
+  });
+  const input = h('input', { type: 'search', placeholder: 'Kişi, yer ya da şehir ara', 'aria-label': 'Kişi, yer ya da şehir ara', autocapitalize: 'none', enterkeyhint: 'search', onfocus: () => { if (results.hidden) open(); }, onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); shut(); } if (e.key === 'Enter') input.blur(); },
+    oninput: () => { clearTimeout(timer); timer = setTimeout(open, 250); } });
+  const cancel = h('button', { class: 'cancel', hidden: true, onclick: shut }, 'Vazgeç');
   const city = h('select', { 'aria-label': 'İl', onchange: () => { city.classList.toggle('chosen', !!city.value); run(); } }, h('option', { value: '' }, 'Bütün iller'), provinces.map(([p]) => p).sort((a, b) => a.localeCompare(b, 'tr')).map((p) => h('option', { value: p }, p)));
-  const chips = TYPES.map(([k, label]) => h('button', { 'aria-pressed': 'false', onclick: () => { type = type === k ? '' : k; chips.forEach((b, i) => b.setAttribute('aria-pressed', TYPES[i][0] === type)); run(); } }, label));
-  return h('div', {}, h('header', { class: 'topbar' }, h('div', { class: 'searchbox' }, icon('search'), input)), h('div', { class: 'filters' }, city, chips), results, main);
+  const chips = TYPES.map(([k, label, marks]) => h('button', { 'aria-pressed': 'false', onclick: (e) => { setType(type === k ? '' : k); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' }); run(); } }, typeGlyph(marks), label));
+  const filters = h('div', { class: 'filters', hidden: true }, city, chips);
+  return h('div', { class: 'explore' }, h('header', { class: 'topbar' }, h('div', { class: 'searchbox' }, icon('search'), input), cancel), filters, results, main);
 }
 
+/** Bildirim türü → simge, renk, süzgeç */
+const NOTE = { like: ['heart', 'kizil', 'like'], clike: ['heart', 'kizil', 'like'], comment: ['chat', 'deniz', 'talk'], reply: ['chat', 'deniz', 'talk'], mention: ['at', 'deniz', 'talk'], with: ['people', 'cam', 'talk'],
+  follow: ['invite', 'mor', 'follow'], accept: ['invite', 'mor', 'follow'], invite: ['invite', 'mor', 'follow'] };
 async function notificationsPage() {
   const [list, requests] = await Promise.all([api('GET', '/notifications'), api('GET', '/requests')]);
+  // Az bildirim varken sayfanın altı boş kalmasın; listede zaten görünen kişi yeniden önerilmez.
+  const sug = list.length < 8 && await suggestions('Takip edebileceklerin', list.map((n) => n.user?.username)).catch(() => '');
   api('POST', '/notifications/seen').then(() => setDot(0)).catch(() => {});
-  const say = { reply: ['yorumuna yanıt verdi: '], clike: ['yorumunu beğendi: '], with: 'seni bir damgaya etiketledi.', invite: 'davetinle katıldı. Artık takipleşiyorsunuz.', like: 'fotoğrafını beğendi.', follow: 'seni takip etmeye başladı.', accept: 'takip isteğini kabul etti.' };
-  const age = (n) => { const days = (Date.now() - n.createdAt) / 864e5; return days < 1 ? 'Son 24 saat' : days < 7 ? 'Bu hafta' : 'Daha eski'; };
-  const asks = h('ul', { class: 'list pad notes' }, requests.length > 0 && h('li', { class: 'sub' }, h('h2', {}, 'Takip istekleri')), requests.map((u) => {
-    const done = (method, msg) => act(async () => { await api(method, `/requests/${u.username}`); pages.clear(); li.remove(); toast(msg); if (asks.children.length === 1) asks.remove(); });
+  const say = { reply: 'yorumuna yanıt verdi.', clike: 'yorumunu beğendi.', comment: 'yorum yaptı.', mention: 'senden bahsetti.', with: 'seni bir damgaya etiketledi.', invite: 'davetinle katıldı. Artık takipleşiyorsunuz.', like: 'fotoğrafını beğendi.', follow: 'seni takip etmeye başladı.', accept: 'takip isteğini kabul etti.' };
+  const age = (n) => { const days = (Date.now() - n.createdAt) / 864e5; return n.fresh ? 'Yeni' : days < 1 ? 'Son 24 saat' : days < 7 ? 'Bu hafta' : 'Daha eski'; };
+  const when = (n) => { const t = ago(n.createdAt); return h('span', { class: 'soft small when' }, t === 'şimdi' ? 'Şimdi' : `${t} önce`); };
+  const group = (title, rows) => h('section', {}, h('h2', { class: 'pad' }, title), h('ul', { class: 'list card notes' }, rows));
+  const asks = requests.length ? group(`Takip istekleri (${requests.length})`, requests.map((u) => {
+    const done = (method, msg) => act(async () => {
+      await api(method, `/requests/${u.username}`); pages.clear(); li.remove(); toast(msg);
+      const left = asks.querySelectorAll('li').length; if (left) asks.querySelector('h2').textContent = `Takip istekleri (${left})`; else asks.remove();
+    });
     const li = h('li', { class: 'row' }, h('a', { class: 'row grow', href: `/u/${u.username}` }, avatar(u), h('span', { class: 'grow' }, h('b', { class: 'line' }, u.username), u.name && h('span', { class: 'soft line' }, u.name))),
       h('button', { class: 'btn small red', onclick: done('PUT', `@${u.username} artık seni takip ediyor.`) }, 'Onayla'), iconBtn('close', `@${u.username} isteğini sil`, done('DELETE', 'İstek silindi.')));
     return li;
-  }));
-  const notice = (n) => h('li', { class: `row top${n.fresh ? ' fresh' : ''}` }, h('span', { class: 'avatar sys' }, icon('stamp')), h('p', { class: 'grow' }, h('b', {}, n.title), n.body && h('span', { class: 'line2' }, n.body), h('span', { class: 'soft' }, ago(n.createdAt), n.url && [' ', h('a', { class: 'plainlink', href: n.url }, 'Aç')])));
-  const row = (n) => n.kind === 'notice' ? notice(n) : h('li', { class: `row${n.fresh ? ' fresh' : ''}` }, h('a', { href: `/u/${n.user.username}`, tabindex: -1, 'aria-hidden': 'true' }, avatar(n.user)),
-    h('p', { class: 'grow' }, profileLink(n.user), n.others > 0 && ` ve ${num(n.others)} kişi daha`, ' ', typeof say[n.kind] === 'string' ? say[n.kind] : n.body == null ? 'bir damgada senden bahsetti.' : [say[n.kind]?.[0] ?? (n.kind === 'mention' ? 'senden bahsetti: ' : 'yorum yaptı: '), h('q', {}, n.body)], h('span', { class: 'soft' }, ` ${ago(n.createdAt)}`)),
-    ['follow', 'invite', 'accept'].includes(n.kind) ? followButton(n.user) : h('a', { href: `/d/${n.postId}`, 'aria-label': 'Damgayı aç' }, h('img', { class: 'avatar square', src: n.photo, alt: '' })));
-  return h('div', {}, topbar('Bildirimler', { back: false }), requests.length ? asks : '', list.length ? h('ul', { class: 'list pad notes' }, list.flatMap((n, i) => (i && age(list[i - 1]) === age(n) ? [row(n)] : [h('li', { class: 'sub' }, h('h2', {}, age(n))), row(n)])))
-    : requests.length ? '' : emptyBox('Henüz bildirim yok', 'Biri fotoğrafını beğendiğinde, yorum yaptığında ya da seni takip ettiğinde burada görürsün.', inviteButton(), 'bell'));
+  })) : '';
+  const notice = (n) => h('li', { class: `row top${n.fresh ? ' fresh' : ''}` }, h('span', { class: 'avatar sys' }, icon('stamp')), h('div', { class: 'grow' }, h('b', {}, n.title), n.body && h('p', {}, n.body), h('p', { class: 'row' }, when(n), n.url && h('a', { class: 'plainlink', href: n.url }, 'Aç'))));
+  const row = (n) => {
+    if (n.kind === 'notice') return notice(n);
+    const [ic, tint, kind] = NOTE[n.kind] ?? NOTE.comment;
+    return h('li', { class: `row${n.fresh ? ' fresh' : ''}` }, h('a', { class: 'face', href: `/u/${n.user.username}`, tabindex: -1, 'aria-hidden': 'true' }, avatar(n.user), h('span', { class: `badge ${tint}` }, icon(ic))),
+      h('div', { class: 'grow' }, h('p', {}, profileLink(n.user), n.others > 0 && ` ve ${num(n.others)} kişi daha`, ' ', n.body == null && n.kind === 'mention' ? 'bir damgada senden bahsetti.' : say[n.kind]), n.body != null && h('q', {}, n.body), when(n)),
+      kind === 'follow' ? followButton(n.user) : h('a', { class: 'thumb', href: `/d/${n.postId}`, 'aria-label': 'Damgayı aç' }, h('img', { src: n.photo, alt: '' })));
+  };
+  const box = h('div', { 'aria-live': 'polite' });
+  const draw = (only) => {
+    const groups = [];
+    for (const n of list) {
+      if (only && NOTE[n.kind]?.[2] !== only) continue;
+      const title = age(n);
+      if (groups.at(-1)?.[0] !== title) groups.push([title, []]);
+      groups.at(-1)[1].push(row(n));
+    }
+    box.replaceChildren(...groups.map(([title, rows]) => group(title, rows)));
+  };
+  draw();
+  // Süzgeç yalnızca ayıracak kadar farklı bildirim varsa görünür.
+  const has = new Set(list.map((n) => NOTE[n.kind]?.[2]).filter(Boolean));
+  const opts = [['', 'Hepsi'], ['like', 'Beğeniler'], ['talk', 'Yorumlar'], ['follow', 'Takip']].filter(([k]) => !k || has.has(k));
+  const chips = opts.map(([k, label]) => h('button', { 'aria-pressed': String(!k), onclick: () => { chips.forEach((b, i) => b.setAttribute('aria-pressed', opts[i][0] === k)); draw(k); } }, label));
+  return h('div', {}, topbar('Bildirimler', { back: false, end: iconBtn('gear', 'Bildirim ayarları', () => go('/ayarlar/bildirimler')) }), has.size > 1 && h('div', { class: 'filters' }, chips), asks,
+    list.length ? box : requests.length ? '' : emptyBox('Henüz bildirim yok', 'Biri fotoğrafını beğendiğinde, yorum yaptığında ya da seni takip ettiğinde burada görürsün.', inviteButton(), 'bell'),
+    sug);
 }
 
 const BEST = [['sabah', 'Sabah erken'], ['gunduz', 'Gündüz'], ['gunbatimi', 'Gün batımı'], ['aksam', 'Akşam']];
@@ -1144,7 +1201,7 @@ async function settings() {
       setting('bin', 'Hesabı sil', () => sheet('Hesabın silinsin mi?', (close) => form({ class: 'stack' }, [
         h('p', { class: 'soft' }, 'Fotoğrafların, yorumların ve takipçilerin kalıcı olarak silinir. Bu işlem geri alınamaz.'),
         !demo && field('Şifren', passwordInput({ name: 'password', autocomplete: 'current-password' })),
-      ], 'Hesabımı sil', async (f) => { await api('DELETE', '/me', Object.fromEntries(f)); await outbox.clear(me.username); remember(null); close(); me = null; go('/', true); toast('Hesabın silindi.'); })), null, true)));
+      ], 'Hesabımı sil', async (f) => { await api('DELETE', '/me', Object.fromEntries(f)); await outbox.clear(me.username); remember(null); store(recentKey(), '[]'); close(); me = null; go('/', true); toast('Hesabın silindi.'); })), null, true)));
 }
 
 async function profileSettings() {
@@ -1182,7 +1239,7 @@ async function pushSettings() {
   } })), h('p', { class: 'soft small' }, 'Kapattıkların telefonunu çaldırmaz, Bildirimler sayfasında yine görünür. Hesabınla ilgili duyurular kapatılamaz.')));
 }
 async function logout() {
-  const leave = async () => { await push.disable().catch(() => {}); await api('POST', '/logout'); await outbox.clear(me.username); remember(null); me = null; go('/', true); };
+  const leave = async () => { await push.disable().catch(() => {}); await api('POST', '/logout'); await outbox.clear(me.username); remember(null); store(recentKey(), '[]'); me = null; go('/', true); };
   const waiting = (await outbox.list(me.username)).length + ((await outbox.draft(me.username)) ? 1 : 0);
   if (waiting) ask('Çıkış yapılsın mı?', `Telefonunda paylaşılmamış ${waiting} damga var. Çıkış yaparsan silinir.`, 'Sil ve çık', leave); else await leave();
 }

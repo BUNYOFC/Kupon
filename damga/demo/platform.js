@@ -208,6 +208,11 @@ const ROUTES = {
         D.follows.push([who, n]);
         D.notes.unshift({ id: ++D.next, kind: 'follow', user: who, createdAt: Date.now() + i });
       }
+      const mineAt = (place) => { const p = D.posts.find((x) => x.user === n && x.place === place); return { postId: p.id, photo: p.photo }; };
+      for (const [hours, kind, user, place, more] of [[2, 'comment', 'mert34', 'landmark:suleymaniye-camii', { body: 'Bu ışığı saat kaçta yakaladın?' }], [5, 'like', 'elif_geziyor', 'landmark:suleymaniye-camii', { others: 8 }], [70, 'like', 'zeynepyolda', 'vapur', { others: 13 }], [290, 'comment', 'can.deniz', 'landmark:goreme', { body: 'Bir dahaki uçuşta haber ver, beraber gidelim.' }]]) {
+        D.notes.push({ id: ++D.next, kind, user, createdAt: Date.now() - hours * 36e5, ...mineAt(place), ...more });
+      }
+      D.seen = Date.now() - 36e5;
     }
     const returning = !!D.users[n].welcomed; D.users[n].welcomed = true;
     D.me = n; return { ...mine(), returning };
