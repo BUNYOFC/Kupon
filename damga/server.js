@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gzip as gzipCb } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
@@ -20,10 +20,11 @@ import { badgesOf } from './public/badges.js';
 import { markOf } from './public/marks.js';
 import { fold, placeFilter, byName } from './public/atlas.js';
 import { listReports, resolveReport, removePhotoFiles, photosOf, addNotice, mailHash } from './moderation.js';
+import { adminRoutes } from './admin.js';
+import { hashPassword, checkPassword } from './password.js';
 import { backup } from './backup.js';
 import { writeZip } from './zip.js';
 
-const scrypt = promisify(scryptCb);
 const gzip = promisify(gzipCb);
 const DAY = 864e5;
 const atlas = new Map([...landmarks, ...known, ...world].map((l) => [l.key, l]));
@@ -182,19 +183,23 @@ CREATE INDEX tips_place ON tips(place_id, id);
 CREATE TABLE geocodes (id TEXT PRIMARY KEY, found TEXT NOT NULL, day INTEGER NOT NULL) WITHOUT ROWID;
 PRAGMA user_version = 6;
 `;
+// Sürüm 7: resmi hesap, yönetim kaydı
+const OFFICIAL = `
+ALTER TABLE users ADD COLUMN official INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN temp_password INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX users_official ON users(username) WHERE official = 1;
+CREATE TABLE admin_log (
+  id INTEGER PRIMARY KEY, admin TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX admin_log_target ON admin_log(target);
+PRAGMA user_version = 7;
+`;
+/** Resmi hesap sanılmasın diye alınamayan adlar; nokta, alt çizgi ve rakamlar yok sayılır. */
+const RESERVED = new Set(['damga', 'damgaapp', 'damgaresmi', 'resmidamga', 'damgadestek', 'damgayonetim', 'damgaekibi', 'admin', 'administrator', 'yonetim', 'yonetici', 'moderator', 'destek', 'resmi', 'resmihesap', 'official', 'support']);
+const reserved = (name) => RESERVED.has(name.replace(/[^a-z]/g, ''));
 const BEST = ['sabah', 'gunduz', 'gunbatimi', 'aksam'];
 /** Bildirim türlerinin ayarlardaki öbekleri */
 const GROUPS = { like: 'begeni', clike: 'begeni', comment: 'yorum', reply: 'yorum', mention: 'etiket', with: 'etiket', follow: 'takip', invite: 'takip', request: 'takip', accept: 'takip' };
 const REASONS = ['spam', 'taciz', 'uygunsuz', 'gizlilik', 'diger'];
-
-async function hashPassword(pw) {
-  const salt = randomBytes(16);
-  return `${salt.toString('hex')}:${(await scrypt(pw, salt, 32)).toString('hex')}`;
-}
-async function checkPassword(pw, stored) {
-  const [salt, hash] = stored.split(':').map((h) => Buffer.from(h, 'hex'));
-  return timingSafeEqual(await scrypt(pw, salt, 32), hash);
-}
 
 function text(value, max, label) {
   if (value == null) return '';
@@ -260,6 +265,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
   if (db.prepare('PRAGMA user_version').get().user_version < 4) db.exec(`BEGIN; ${TOGETHER} COMMIT;`);
   if (db.prepare('PRAGMA user_version').get().user_version < 5) db.exec(`BEGIN; ${READY} COMMIT;`);
   if (db.prepare('PRAGMA user_version').get().user_version < 6) db.exec(`BEGIN; ${GROWN} COMMIT;`);
+  if (db.prepare('PRAGMA user_version').get().user_version < 7) db.exec(`BEGIN; ${OFFICIAL} COMMIT;`);
   const push = pusher ?? createPush(path.join(dataDir, 'push-key.json'), publicUrl ?? 'https://damga.invalid');
   db.function('sade', { deterministic: true }, fold); // Türkçe harf farkı gözetmeden aramak için
   const statements = new Map();
@@ -270,6 +276,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
   for (const t of ['resets', 'verifies']) db.prepare(`DELETE FROM ${t} WHERE expires_at < ?`).run(Date.now());
   db.prepare('DELETE FROM banned WHERE until < ?').run(Date.now());
+  db.prepare('DELETE FROM admin_log WHERE created_at < ?').run(Date.now() - 365 * DAY);
   db.prepare('DELETE FROM geocodes WHERE day < ?').run(Math.floor(Date.now() / DAY) - 90);
   // Adres önbelleği kalıcıdır; yalnızca gün yazılır, kimin sorduğu yazılmaz.
   if (recognizer === recognize) keepGeocodes({ get: (id) => { const g = db.isOpen && q('SELECT found FROM geocodes WHERE id = ?').get(id); return g ? JSON.parse(g.found) : null; },
@@ -310,8 +317,16 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       EXISTS (SELECT 1 FROM saves WHERE post_id = p.id AND user_id = :me) AS saved
     FROM posts p JOIN users u ON u.id = p.user_id JOIN places pl ON pl.id = p.place_id`;
   const thumbOf = (photo) => `/photos/${photo.replace('.jpg', '-k.jpg')}`;
-  const shapeUser = (u) => ({ username: u.username, name: u.name, avatar: u.avatar && `/photos/${u.avatar}` });
-  const shapeMe = (u) => ({ ...shapeUser(u), bio: u.bio, email: u.email, unverified: !!(mailer && u.email && !u.verified_at), admin: !!u.admin,
+  // Onay işareti: resmi hesaplar çok azdır, adları kısa süre bellekte tutulur.
+  let officials = { names: new Set(), until: 0 };
+  const isOfficial = (name) => {
+    if (officials.until < Date.now()) officials = { names: new Set(q('SELECT username FROM users WHERE official = 1').all().map((r) => r.username)), until: Date.now() + 5e3 };
+    return officials.names.has(name);
+  };
+  const shapeUser = (u) => ({ username: u.username, name: u.name, avatar: u.avatar && `/photos/${u.avatar}`, ...(isOfficial(u.username) && { official: true }) });
+  /** Yönetim paneli açılmadan önce yapılması gerekenler. */
+  const setup = (u) => (u.admin ? [u.temp_password && 'sifre', !u.email ? 'eposta' : mailer && !u.verified_at && 'onay'].filter(Boolean) : []);
+  const shapeMe = (u) => ({ ...shapeUser(u), bio: u.bio, email: u.email, needsEmail: !u.email, unverified: !!(mailer && u.email && !u.verified_at), admin: !!u.admin, ...(u.admin && { setup: setup(u) }),
     private: !!u.private, quiet: u.quiet.split(',').filter(Boolean), suspendedUntil: u.suspended_until > Date.now() ? u.suspended_until : null });
   const shapePost = (r) => ({
     id: r.id, photo: `/photos/${r.photo}`, thumb: thumbOf(r.photo), photos: [r.photo, ...JSON.parse(r.more)].map((f) => `/photos/${f}`), note: r.note, takenAt: r.hideTime ? dayOnly(r.takenAt, r.tz) : r.takenAt, tz: r.tz, hideTime: !!r.hideTime,
@@ -331,6 +346,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
   const wished = (key, me) => !!q('SELECT 1 FROM wishes WHERE user_id = ? AND place_key = ?').get(me.id, key);
   /** E-postasını bir gün içinde doğrulamayan hesap paylaşım ve yorum yapamaz. */
   function mustBeVerified(me) {
+    if (!me.email) fail(403, 'Devam etmek için önce hesabına e-posta bağla: Ayarlar > E-posta.');
     if (mailer && me.email_at && !me.verified_at && Date.now() - me.email_at > DAY) fail(403, 'Devam etmek için e-postanı doğrula. Ayarlar’daki E-posta bölümünden yeni bağlantı isteyebilirsin.');
   }
   function sendVerification(user) {
@@ -540,22 +556,26 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
     return atlasFile;
   };
 
+  const admin = adminRoutes({ db, q, fail, text, limit, checkPassword, announce, sendPush, setup, publicOnly: PUBLIC_ONLY, postSelect: POST_SELECT, shapePost, shapeUser, photoDir, fold, sessionDays: SESSION_DAYS });
   const routes = [
+    ...admin.routes,
     ['POST', '/api/register', async (ctx) => {
       const username = readUsername(ctx.body.username);
       const { password } = ctx.body;
-      const email = readEmail(ctx.body.email);
+      // E-posta kayıtta istenmez; paylaşım ve yorumdan önce bağlanması gerekir.
+      const email = ctx.body.email == null ? null : readEmail(ctx.body.email);
       readPassword(password);
       if (ctx.body.terms !== true) fail(400, 'Devam etmek için kullanım koşullarını kabul etmelisin.');
       limit(`kayit-dene|${ipOf(ctx.req)}`, 60, 60 * 60e3, 'Çok fazla deneme yapıldı. Bir saat sonra tekrar dene.');
+      if (reserved(username)) fail(409, 'Bu kullanıcı adı ayrılmış.');
       if (nameTaken(username)) fail(409, 'Bu kullanıcı adı alınmış.');
-      claimEmail(email);
+      if (email) claimEmail(email);
       limit(`kayit|${ipOf(ctx.req)}`, 20, 60 * 60e3, 'Bu bağlantıdan çok fazla hesap açıldı. Bir saat sonra tekrar dene.');
       const hash = await hashPassword(password);
-      claimEmail(email); // bu sırada başkası almış olabilir
+      if (email) claimEmail(email); // bu sırada başkası almış olabilir
       q('DELETE FROM old_names WHERE username = ?').run(username);
       const r = q('INSERT INTO users (username, password, email, email_at, terms_at, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-        .run(username, hash, email, Date.now(), Date.now(), Date.now());
+        .run(username, hash, email, email && Date.now(), Date.now(), Date.now());
       if (!r.changes) fail(409, 'Bu kullanıcı adı alınmış.');
       const id = Number(r.lastInsertRowid);
       // Davetle gelen kişi ile davet eden birbirini takip eder.
@@ -566,7 +586,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       }
       startSession(ctx, id);
       const user = q('SELECT * FROM users WHERE id = ?').get(id);
-      sendVerification(user);
+      if (email) sendVerification(user);
       return shapeMe(user);
     }, true],
     // Şifremi unuttum: hesabın var olup olmadığı yanıttan anlaşılmaz.
@@ -597,10 +617,10 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       const hash = await hashPassword(password);
       const user = find(); // bağlantı bu sırada kullanılmış olabilir
       q('DELETE FROM resets WHERE user_id = ?').run(user.id);
-      q('UPDATE users SET password = ?, verified_at = COALESCE(verified_at, ?) WHERE id = ?').run(hash, Date.now(), user.id); // bağlantı e-postaya gitti
+      q('UPDATE users SET password = ?, temp_password = 0, verified_at = COALESCE(verified_at, ?) WHERE id = ?').run(hash, Date.now(), user.id); // bağlantı e-postaya gitti
       q('DELETE FROM sessions WHERE user_id = ?').run(user.id); // eski şifreyle açılmış oturumlar kapanır
       startSession(ctx, user.id);
-      return shapeMe(user);
+      return shapeMe(q('SELECT * FROM users WHERE id = ?').get(user.id));
     }, true],
     ['POST', '/api/verify', ({ body }) => {
       const v = q('SELECT * FROM verifies WHERE token = ? AND expires_at > ?').get(sha(String(body.token ?? '')), Date.now())
@@ -621,7 +641,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       const next = readPassword(body.next);
       limit(`sifre-degis|${me.id}`, 10, 15 * 60e3, 'Çok fazla deneme yapıldı. 15 dakika sonra tekrar dene.');
       if (typeof body.password !== 'string' || !(await checkPassword(body.password.slice(0, 200), me.password))) fail(403, 'Şu anki şifren yanlış.');
-      q('UPDATE users SET password = ? WHERE id = ?').run(await hashPassword(next), me.id);
+      q('UPDATE users SET password = ?, temp_password = 0 WHERE id = ?').run(await hashPassword(next), me.id);
       q('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(me.id, sha(tokenOf(ctx.req)));
       q('DELETE FROM resets WHERE user_id = ?').run(me.id);
       return {};
@@ -630,6 +650,8 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
     ['POST', '/api/me/username', ({ me, body }) => {
       const name = readUsername(body.username);
       if (name === me.username) return shapeMe(me);
+      if (me.official) fail(403, 'Resmi hesabın adı değiştirilemez.');
+      if (reserved(name)) fail(409, 'Bu kullanıcı adı ayrılmış.');
       const left = Math.ceil(((me.renamed_at ?? 0) + 30 * DAY - Date.now()) / DAY);
       if (left > 0) fail(429, `Kullanıcı adını 30 günde bir değiştirebilirsin. ${left} gün kaldı.`);
       if (nameTaken(name, me.id)) fail(409, 'Bu kullanıcı adı alınmış.');
@@ -657,14 +679,12 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
         ...[...new Set([me.avatar, ...photosOf(db, 'user_id', me.id)].filter(Boolean))].map((f) => [`fotograflar/${f}`, () => fs.promises.readFile(path.join(photoDir, f))])]);
     }],
     ['POST', '/api/login', async (ctx) => {
-      const username = nowOf(text(ctx.body.username, 200, 'Kullanıcı adı').toLowerCase().replace(/^@/, ''));
+      const username = nowOf(text(ctx.body.username, 40, 'Kullanıcı adı').toLowerCase().replace(/^@/, ''));
       const password = typeof ctx.body.password === 'string' ? ctx.body.password.slice(0, 200) : '';
       const id = `${ipOf(ctx.req)}|${username}`;
       limit(id, 10, 15 * 60e3, 'Çok fazla deneme yapıldı. 15 dakika sonra tekrar dene.');
-      // Eski kayıtlarda aynı e-postayla birden çok hesap olabilir; şifresi tutan açılır.
-      let user;
-      for (const u of q('SELECT * FROM users WHERE username = ?1 OR email = ?1 LIMIT 5').all(username)) if (!user && await checkPassword(password, u.password)) user = u;
-      if (!user) fail(401, 'Kullanıcı adı, e-posta ya da şifre yanlış.');
+      const user = q('SELECT * FROM users WHERE username = ?').get(username);
+      if (!user || !(await checkPassword(password, user.password))) fail(401, 'Kullanıcı adı ya da şifre yanlış.');
       attempts.delete(id);
       startSession(ctx, user.id);
       return shapeMe(user);
@@ -692,6 +712,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       // E-posta hesabı geri almaya yarar; bu yüzden değiştirmek şifre ister.
       if ('email' in body && body.email !== me.email) {
         const email = readEmail(body.email);
+        limit(`eposta|${me.id}`, 10, 15 * 60e3, 'Çok fazla deneme yapıldı. 15 dakika sonra tekrar dene.');
         if (typeof body.password !== 'string' || !(await checkPassword(body.password.slice(0, 200), me.password))) fail(403, 'Şifre yanlış.');
         claimEmail(email, me.id);
         q('UPDATE users SET email = ?, email_at = ?, verified_at = NULL WHERE id = ?').run(email, Date.now(), me.id);
@@ -716,6 +737,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
     }],
     ['DELETE', '/api/me', async (ctx) => {
       const { me, body } = ctx;
+      if (me.official) fail(403, 'Resmi hesap silinemez.');
       if (typeof body.password !== 'string' || !(await checkPassword(body.password.slice(0, 200), me.password))) fail(403, 'Şifre yanlış.');
       const files = photosOf(db, 'user_id', me.id);
       q('DELETE FROM users WHERE id = ?').run(me.id);
@@ -964,8 +986,8 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
     ['GET', '/api/suggestions', ({ me }) => q(`${LIST_USER} WHERE u.id <> :me AND ${visible('u.id')} AND ${unmuted('u.id')} AND COALESCE(u.suspended_until, 0) < unixepoch() * 1000
         AND NOT EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followed_id = u.id)
         AND NOT EXISTS (SELECT 1 FROM follow_requests WHERE follower_id = :me AND followed_id = u.id)
-        AND EXISTS (SELECT 1 FROM posts p WHERE p.user_id = u.id AND ${PUBLIC_ONLY})
-      ORDER BY (SELECT COUNT(*) FROM follows WHERE followed_id = u.id) DESC, u.id DESC LIMIT 8`).all({ me: me.id }).map(shapeListed)],
+        AND (u.official = 1 OR EXISTS (SELECT 1 FROM posts p WHERE p.user_id = u.id AND ${PUBLIC_ONLY}))
+      ORDER BY u.official DESC, (SELECT COUNT(*) FROM follows WHERE followed_id = u.id) DESC, u.id DESC LIMIT 8`).all({ me: me.id }).map(shapeListed)],
     ['GET', '/api/users/:name', ({ me, params }) => {
       const u = getUser(params.name, me);
       const count = (col) => q(`SELECT COUNT(*) AS n FROM follows WHERE ${col} = ?`).get(u.id).n;
@@ -1042,12 +1064,13 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       if (r.changes) triage(body.kind, id);
       return {};
     }],
-    ['GET', '/api/reports', ({ me }) => (me.admin ? listReports(db).map((r) => ({ ...r, photo: r.photo && `/photos/${r.photo}`, thumb: r.photo && thumbOf(r.photo), extra: r.extra.map((f) => `/photos/${f}`) })) : fail(404, 'Bulunamadı.'))],
+    ['GET', '/api/reports', ({ me }) => { admin.boss(me); return listReports(db).map((r) => ({ ...r, photo: r.photo && `/photos/${r.photo}`, thumb: r.photo && thumbOf(r.photo), extra: r.extra.map((f) => `/photos/${f}`) })); }],
     ['POST', '/api/reports/:id', ({ me, params, body }) => {
-      if (!me.admin) fail(404, 'Bulunamadı.');
+      admin.boss(me);
       const r = listReports(db).find((x) => x.id === params.id) ?? fail(404, 'Bu şikâyet zaten sonuçlandırılmış.');
       if (r.admin && (body.action === 'aski' || (body.action === 'sil' && r.kind === 'user'))) fail(403, 'Yönetici hesabına bu işlem yapılamaz.');
       announce(resolveReport(db, photoDir, params.id, body.action) || fail(400, 'Bir işlem seç.'));
+      admin.log(me, { kapat: 'Şikâyeti kapattı', uyar: 'Şikâyet üzerine uyardı', sil: 'Şikâyet edileni sildi', aski: 'Şikâyet üzerine askıya aldı' }[body.action], `@${r.username}`, { post: 'Damga', comment: 'Yorum', tip: 'Mekan yorumu', user: 'Hesap' }[r.kind]);
       return {};
     }],
     ['GET', '/api/landmarks', ({ query }) => {

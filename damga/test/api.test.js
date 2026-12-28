@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 
 process.env.GEOCODER_URL = ''; // testler dış servise bağlanmaz
@@ -722,14 +723,14 @@ test('çoklu fotoğraf: en fazla dört, paylaşılır, silinince hepsi gider', a
   await c('DELETE', `/api/posts/${post.id}`); assert.equal(files(), 0);
 });
 
-test('bir e-postaya bir hesap; e-postayla ve eski adla giriş', async (t) => {
+test('bir e-postaya bir hesap; giriş yalnızca kullanıcı adıyla, eski ad da olur', async (t) => {
   const mails = []; const client = await start(t, { publicUrl: 'https://damga.test', mailer: async (m) => { mails.push(m); } });
   const ayse = await signup(client, 'ayse'); const again = { username: 'baska', password: 'gizli-sifre', email: 'AYSE@ornek.test', terms: true };
   assert.equal((await client()('POST', '/api/register', again)).status, 409);
   const can = await signup(client, 'can');
   assert.equal((await can('PATCH', '/api/me', { email: 'ayse@ornek.test', password: 'gizli-sifre' })).status, 409);
-  assert.equal((await client()('POST', '/api/login', { username: 'Ayse@ornek.test', password: 'gizli-sifre' })).body.username, 'ayse');
-  assert.equal((await client()('POST', '/api/login', { username: 'ayse@ornek.test', password: 'yanlis-sifre' })).status, 401);
+  assert.equal((await client()('POST', '/api/login', { username: 'ayse@ornek.test', password: 'gizli-sifre' })).status, 401);
+  assert.equal((await client()('POST', '/api/login', { username: 'ayse', password: 'yanlis-sifre' })).status, 401);
   await ayse('POST', '/api/me/username', { username: 'ayse.yeni' });
   assert.equal((await client()('POST', '/api/login', { username: 'ayse', password: 'gizli-sifre' })).status, 200);
   assert.equal((await can('GET', '/api/users/ayse')).body.username, 'ayse.yeni'); // eski bağlantı yeni ada gider
@@ -854,4 +855,98 @@ test('internetsiz açılış için saklanan dosyalar eksiksiz', () => {
   }
   assert.deepEqual([...needed].filter((f) => !shell.includes(f)), []);
   for (const f of shell.filter((x) => x !== '/')) assert.ok(fs.existsSync(path.join(dir, f)), f);
+});
+
+const sqlGet = (text) => { const db = open(); try { return db.prepare(text).get(); } finally { db.close(); } };
+const cli = (...args) => execFileSync(process.execPath, [path.join(import.meta.dirname, '../moderate.js'), ...args], { env: { ...process.env, DATA_DIR: start.dataDir }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+/** Resmi hesabı komutla açar, şifresini değiştirir, e-postasını bağlar. */
+const official = async (client) => {
+  const temp = cli('resmi').match(/şifre\s*: (\S+)/)[1]; const c = client();
+  assert.deepEqual((await c('POST', '/api/login', { username: 'damga', password: temp })).body.setup, ['sifre', 'eposta']);
+  assert.equal((await c('GET', '/api/admin')).status, 403);
+  assert.equal((await c('GET', '/api/reports')).status, 403);
+  assert.equal((await c('POST', '/api/me/password', { password: temp, next: 'yeni-gizli-sifre' })).status, 200);
+  assert.deepEqual((await c('PATCH', '/api/me', { email: 'resmi@ornek.test', password: 'yeni-gizli-sifre' })).body.setup, []);
+  return c;
+};
+
+test('e-postasız hesap açılır, paylaşmadan önce bağlanır', async (t) => {
+  const client = await start(t); const c = client();
+  const r = await c('POST', '/api/register', { username: 'ayse', password: 'gizli-sifre', terms: true });
+  assert.deepEqual([r.status, r.body.needsEmail, r.body.email], [200, true, null]);
+  assert.match((await c('POST', '/api/posts', base)).body.error, /e-posta bağla/);
+  assert.equal((await c('PATCH', '/api/me', { email: 'ayse@ornek.test', password: 'yanlis-sifre' })).status, 403);
+  assert.equal((await c('PATCH', '/api/me', { email: 'ayse@ornek.test', password: 'gizli-sifre' })).body.needsEmail, false);
+  assert.equal((await c('POST', '/api/posts', base)).status, 200);
+  for (const username of ['damga', 'damga_resmi', 'admin1', 'destek.']) assert.equal((await client()('POST', '/api/register', { username, password: 'gizli-sifre', terms: true })).status, 409, username);
+  assert.equal((await c('POST', '/api/me/username', { username: 'yonetim' })).status, 409);
+});
+
+test('resmi hesap: geçici şifre, onay işareti, korunan ad', async (t) => {
+  const client = await start(t); const damga = await official(client); const ayse = await signup(client, 'ayse');
+  assert.throws(() => cli('resmi'));
+  assert.equal((await ayse('GET', '/api/users/damga')).body.official, true);
+  assert.equal((await ayse('GET', '/api/suggestions')).body[0].username, 'damga');
+  assert.equal((await damga('GET', '/api/users/ayse')).body.official, undefined);
+  assert.equal((await damga('POST', '/api/me/username', { username: 'baska' })).status, 403);
+  assert.equal((await damga('DELETE', '/api/me', { password: 'yeni-gizli-sifre' })).status, 403);
+  assert.equal(sqlGet("SELECT temp_password AS n FROM users WHERE username = 'damga'").n, 0);
+});
+
+test('yönetim paneli: üyeler, işlemler, kayıt', async (t) => {
+  const client = await start(t); const damga = await official(client); const pw = { password: 'yeni-gizli-sifre' };
+  const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const postless = client(); await postless('POST', '/api/register', { username: 'postasiz', password: 'gizli-sifre', terms: true });
+  const act = (name, body, who = damga) => who('POST', `/api/admin/users/${name}`, body);
+  for (const [m, u] of [['GET', ''], ['GET', '/users'], ['GET', '/users/can'], ['POST', '/users/can'], ['GET', '/posts'], ['DELETE', '/posts/1'], ['POST', '/announce'], ['GET', '/log']]) {
+    assert.equal((await ayse(m, `/api/admin${u}`, { action: 'uyar' })).status, 404, m + u);
+    assert.equal((await client()(m, `/api/admin${u}`)).status, 401, m + u);
+  }
+  const { id } = (await can('POST', '/api/posts', base)).body;
+  const home = (await damga('GET', '/api/admin')).body;
+  assert.deepEqual([home.users.total, home.users.today, home.posts.total, home.noEmail, home.active, home.days.users.at(-1), home.days.posts.length], [4, 4, 1, 1, 4, 4, 14]);
+  const names = async (q) => (await damga('GET', `/api/admin/users?${q}`)).body.users.map((u) => u.username);
+  assert.deepEqual(await names(''), ['postasiz', 'can', 'ayse', 'damga']);
+  assert.deepEqual(await names('filter=postasiz'), ['postasiz']);
+  assert.deepEqual(await names('q=AYS'), ['ayse']);
+  assert.deepEqual(await names('q=ayse@ornek.test'), ['ayse']);
+  assert.deepEqual(await names('q=e@ornek'), []); // adresin parçasıyla arama yok
+  assert.equal((await damga('GET', '/api/admin/users?filter=constructor')).status, 400);
+  assert.equal((await damga('GET', '/api/admin/users/ayse')).body.email, 'a***@ornek.test');
+
+  assert.equal((await act('can', { action: 'aski', days: 5 })).status, 400);
+  assert.equal((await act('can', { action: 'toString' })).status, 400);
+  assert.equal((await act('damga', { action: 'uyar' })).status, 400);
+  assert.equal((await act('can', { action: 'aski', days: 1, reason: 'Spam' })).status, 200);
+  assert.equal((await can('POST', '/api/posts', base)).status, 403);
+  assert.match((await notes(can)).find((n) => n.kind === 'notice').body, /Spam/);
+  assert.deepEqual(await names('filter=askida'), ['can']);
+  await act('can', { action: 'aski-kaldir' });
+  assert.equal((await can('POST', '/api/posts', base)).status, 200);
+
+  // Yönetici yapmak ve hesap silmek şifre ister; yöneticiyi yalnızca resmi hesap belirler.
+  assert.equal((await act('ayse', { action: 'yonetici', password: 'yanlis-sifre' })).status, 403);
+  assert.equal((await act('ayse', { action: 'yonetici', ...pw })).status, 200);
+  assert.equal((await act('can', { action: 'yonetici', password: 'gizli-sifre' }, ayse)).status, 403);
+  assert.equal((await act('damga', { action: 'sil', password: 'gizli-sifre' }, ayse)).status, 403);
+  assert.equal((await ayse('POST', '/api/admin/announce', { title: 'Merhaba', body: 'Selam', password: 'gizli-sifre' })).status, 403);
+  assert.equal((await ayse('GET', '/api/admin/posts')).body.posts.length, 2);
+  assert.equal((await ayse('DELETE', `/api/admin/posts/${id}`, { reason: 'Bulanık' })).status, 200);
+  assert.equal((await ayse('DELETE', `/api/admin/posts/${id}`)).status, 404);
+  await can('PATCH', '/api/me', { private: true });
+  assert.equal((await ayse('GET', '/api/admin/posts')).body.posts.length, 0); // gizli hesabın damgaları
+
+  assert.equal((await damga('POST', '/api/admin/announce', { title: 'Yeni sürüm', body: 'Harita yenilendi.', ...pw })).body.sent, 3);
+  assert.ok((await notes(postless)).some((n) => n.title === 'Yeni sürüm'));
+
+  assert.equal((await act('can', { action: 'sil' })).status, 403);
+  assert.equal((await act('can', { action: 'sil', ...pw })).status, 200);
+  assert.equal((await can('GET', '/api/me')).status, 401);
+  assert.equal(fs.readdirSync(path.join(start.dataDir, 'photos')).length, 0);
+  const back = client(); await back('POST', '/api/register', { username: 'can2', password: 'gizli-sifre', terms: true });
+  assert.notEqual((await back('PATCH', '/api/me', { email: 'can@ornek.test', password: 'gizli-sifre' })).status, 200); // yasaklı adres sonradan da bağlanamaz
+  assert.equal((await act('ayse', { action: 'yonetici-kaldir', ...pw })).status, 200);
+  assert.equal((await ayse('GET', '/api/admin')).status, 404);
+  assert.deepEqual((await damga('GET', '/api/admin/log')).body.rows.map((r) => `${r.admin} ${r.action} ${r.target}`.trim()), ['damga Yöneticiliği kaldırdı @ayse', 'damga Hesabı sildi @can', 'damga Duyuru gönderdi',
+    'ayse Damga sildi @can', 'damga Yönetici yaptı @ayse', 'damga Askıyı kaldırdı @can', 'damga Askıya aldı @can']);
 });

@@ -209,7 +209,9 @@ function avatar(u, cls = '') {
   const hue = [...u.username].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
   return h('span', { class: `avatar ${cls}`, style: `background:hsl(${hue} 45% 42%)`, 'aria-hidden': 'true' }, u.username[0]);
 }
-const profileLink = (u, cls) => h('a', { class: cls ?? 'name', href: `/u/${u.username}` }, u.username);
+/** Resmi hesabın onay işareti */
+const tick = (u) => u.official && h('svg', { class: 'tick', viewBox: '0 0 24 24', role: 'img', 'aria-label': 'Resmi hesap' }, h('path', { d: 'M12 1.5l3 2.4 3.8-.2 1 3.7 3.2 2.1L21.6 13l1.4 3.5-3.2 2.1-1 3.700-3.800-.2-3 2.400-3-2.400-3.800.2-1-3.700L1 16.5 2.4 13 1 9.5l3.2-2.1 1-3.700 3.800.2z' }), h('path', { class: 'ok', d: 'M7.5 13.2l3 3 6-6.3' }));
+const profileLink = (u, cls) => h('a', { class: cls ?? 'name', href: `/u/${u.username}` }, u.username, tick(u));
 
 function followButton(u, onchange) {
   const btn = h('button', { onclick: act(async () => {
@@ -233,7 +235,7 @@ function followButton(u, onchange) {
   return btn;
 }
 const userRow = (u) => h('li', { class: 'row' }, h('a', { class: 'row grow', href: `/u/${u.username}` }, avatar(u),
-  h('span', { class: 'grow' }, h('b', {}, u.username), u.name && h('span', { class: 'soft line' }, u.name))),
+  h('span', { class: 'grow' }, h('b', {}, u.username, tick(u)), u.name && h('span', { class: 'soft line' }, u.name))),
 u.username !== me.username && 'following' in u && followButton(u));
 
 /** Yorum listesi ve yazma alanı; akışta alttan açılır, damga sayfasında gömülüdür. */
@@ -550,7 +552,9 @@ async function hello() {
   let now = 0; let photo = null;
   const finish = (url) => { const to = url === '/' && later ? later : url; later = null; pages.clear(); go(to, true); };
   const next = () => { now++; draw(); };
+  const secret = typed; typed = null;
   const steps = [
+    me.needsEmail && (() => [h('h1', {}, 'E-postanı bağla'), h('p', {}, 'Paylaşım ve yorum yapabilmek ve şifreni unutursan hesabına dönebilmek için gerekir. Kimse görmez.'), mailForm(secret, next), h('p', { class: 'soft small center' }, 'Geçersen daha sonra Ayarlar’dan bağlayabilirsin.')]),
     () => {
       const pic = h('label', { class: 'portrait' }, photo ? avatar({ avatar: photo }) : me.avatar ? avatar(me) : h('span', { class: 'blank' }, icon('camera')), h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Profil fotoğrafı seç', onchange: async (e) => {
         if (!e.target.files[0]) return;
@@ -582,6 +586,7 @@ async function hello() {
 // ---- Sayfalar ----
 let later = null;      // giriş yapınca dönülecek sayfa
 let loginFirst = null; // hangi form açılsın
+let typed = null;      // hesap açarken yazılan şifre; e-posta bağlama adımında yeniden sorulmasın diye bir kez kullanılır
 function entered(user) {
   me = user; pages.clear(); remember(me); sendWaiting();
   try { sessionStorage.removeItem('davet'); localStorage.setItem('hesap-var', '1'); } catch { /* sorun değil */ }
@@ -612,15 +617,14 @@ function welcome() {
       h('h1', { class: 'logo' }, 'damga'), h('p', {}, 'Gittiğin yeri çek, damganı bas, arkadaşların nerede olduğunu görsün.')), note,
     demo ? '' : h('div', { class: 'segments' }, [['Hesap aç', false], ['Giriş yap', true]].map(([label, on]) => h('button', { type: 'button', 'aria-pressed': String(login === on), onclick: () => { login = on; draw(); note.hidden = login || !note.textContent; } }, label))),
     form({ class: 'stack' }, [
-      field(login ? 'Kullanıcı adı ya da e-posta' : 'Kullanıcı adı', { name: 'username', required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: login ? 200 : 20 }),
-      !demo && !login && field('E-posta', { name: 'email', type: 'email', required: true, autocomplete: 'email', maxlength: 200 }, 'Doğrulama ve şifre yenileme için kullanılır, kimse görmez.'),
+      field('Kullanıcı adı', { name: 'username', required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: 20 }),
       !demo && field('Şifre', { name: 'password', type: 'password', required: true, minlength: login ? null : 8, autocomplete: login ? 'current-password' : 'new-password' }, !login && 'En az 8 karakter'),
       !demo && !login && h('label', { class: 'agree' }, h('input', { type: 'checkbox', name: 'terms', required: true }), h('span', {}, legalLink('kosullar', 'Kullanım koşullarını'), ' kabul ediyorum, ', legalLink('kvkk', 'aydınlatma metnini'), ' okudum.')),
     ], login ? 'Giriş yap' : demo ? 'Başla' : 'Hesap aç', async (f) => {
       entered(await api('POST', login ? '/login' : '/register', { ...Object.fromEntries(f), ...(!login && { terms: true }), ...(!login && host && { invitedBy: host }) }));
-      if (!login && !me.returning) go('/hosgeldin', true); else comeBack();
+      if (demo && me.official) go('/yonetim', true); else if (!login && !me.returning) { typed = f.get('password'); go('/hosgeldin', true); } else comeBack();
     }),
-    demo ? h('p', { class: 'soft tiny center' }, 'Deneme sürümü: şifre yok, çektiklerin yalnızca bu tarayıcıda kalır. Hazır gelen hesaplar ve paylaşımlar örnektir. ', legalLink('kosullar', 'Koşullar'), ' ', legalLink('kvkk', 'KVKK'), ' ', h('a', { class: 'plainlink', href: '/sifre' }, 'Şifremi unuttum'))
+    demo ? h('p', { class: 'soft tiny center' }, 'Deneme sürümü: şifre yok, çektiklerin yalnızca bu tarayıcıda kalır. Hazır gelen hesaplar ve paylaşımlar örnektir. Yönetim panelini görmek için kullanıcı adına damga yaz. ', legalLink('kosullar', 'Koşullar'), ' ', legalLink('kvkk', 'KVKK'), ' ', h('a', { class: 'plainlink', href: '/sifre' }, 'Şifremi unuttum'))
       : login ? h('a', { class: 'link', href: '/sifre' }, 'Şifremi unuttum') : h('span'));
   draw();
   return root;
@@ -895,7 +899,7 @@ async function feed() {
   // Anı kartı yüklenemezse akış yine de açılır.
   const [mine, week, past, banner] = await Promise.all([api('GET', '/posts?feed=following'), thisWeek().catch(() => ''), memories().catch(() => ''), recapBanner().catch(() => '')]);
   return h('div', {}, h('header', { class: 'topbar' }, h('h1', { class: 'logo' }, 'damga'), h('span', { class: 'grow' }), iconBtn('invite', 'Arkadaşını davet et', inviteSheet)), week, h('div', { class: 'today' }, banner, past),
-    me.suspendedUntil > Date.now() && h('p', { class: 'state pad' }, icon('ban'), h('span', { class: 'grow' }, `Hesabın ${fmt(me.suspendedUntil, undefined, { day: 'numeric', month: 'long' })} gününe kadar askıda. Paylaşım ve yorum yapamazsın.`)), await waitingBanner(),
+    me.suspendedUntil > Date.now() && h('p', { class: 'state pad' }, icon('ban'), h('span', { class: 'grow' }, `Hesabın ${fmt(me.suspendedUntil, undefined, { day: 'numeric', month: 'long' })} gününe kadar askıda. Paylaşım ve yorum yapamazsın.`)), me.needsEmail && h('a', { class: 'state', href: '/ayarlar/eposta' }, icon('mail'), h('span', { class: 'grow' }, 'E-postanı bağla. Paylaşım ve yorum için gerekli.'), icon('next')), await waitingBanner(),
     await segments([['Takip', following], ['Herkes', all]], mine.posts.some((p) => p.user.username !== me.username) ? 0 : 1));
 }
 
@@ -1102,7 +1106,7 @@ async function profile(name) {
       ['Şikâyet et', () => report('user', u.username), true], ['Engelle', () => block(u.username), true]])) }),
   h('div', { class: 'who' }, h('div', { class: 'row' }, avatar(u, 'big'), h('div', { class: 'stats grow' }, h('span', {}, h('b', {}, num(u.stats.posts)), 'damga'),
     h('button', { onclick: people('followers', 'Takipçiler') }, followers, 'takipçi'), h('button', { onclick: people('following', 'Takip edilenler') }, h('b', {}, num(u.stats.following)), 'takip'))),
-  h('h2', {}, u.name || u.username, u.private && [' ', icon('lock')]), h('p', { class: 'soft' }, u.name && `@${u.username}`, u.stats.places > 0 && h('span', { class: 'been' }, icon('pin'), [`${num(u.stats.places)} mekan`, u.stats.cities && `${num(u.stats.cities)} il`, u.stats.countries && `${num(u.stats.countries)} ülke`].filter(Boolean).join(', '))), u.bio && h('p', { class: 'bio' }, rich(u.bio))),
+  h('h2', {}, u.name || u.username, tick(u), u.private && [' ', icon('lock')]), h('p', { class: 'soft' }, u.name && `@${u.username}`, u.stats.places > 0 && h('span', { class: 'been' }, icon('pin'), [`${num(u.stats.places)} mekan`, u.stats.cities && `${num(u.stats.cities)} il`, u.stats.countries && `${num(u.stats.countries)} ülke`].filter(Boolean).join(', '))), u.bio && h('p', { class: 'bio' }, rich(u.bio))),
   h('div', { class: 'pad row' }, mine ? [h('a', { class: 'btn alt small grow', href: '/ayarlar/profil' }, 'Profili düzenle'),
     h('button', { class: 'btn alt small grow', onclick: inviteSheet }, 'Davet et'), iconBtn('share', 'Profilimi paylaş', share, 'pill')]
     : [followButton(u, (on) => { u.stats.followers += on ? 1 : -1; followers.textContent = num(u.stats.followers); if (u.private) route(); }), iconBtn('share', 'Profili paylaş', share, 'pill')]),
@@ -1115,7 +1119,7 @@ async function profile(name) {
 }
 
 // ---- Ayarlar ----
-const field = (label, el) => h('label', { class: 'field' }, label, el);
+const field = (label, el, hint) => h('label', { class: 'field' }, label, el, hint && h('span', { class: 'hint' }, hint));
 const settingsPage = (title, ...kids) => h('div', {}, topbar(title), h('div', { class: 'pad stack settings' }, ...kids));
 /** Ayar satırı: `to` bir adres ya da işlev olabilir. */
 const setting = (name, label, to, value, danger) => h('li', {}, h(typeof to === 'string' ? 'a' : 'button', { class: danger ? 'danger' : null, ...(typeof to === 'string' ? { href: to } : { onclick: to }) },
@@ -1124,16 +1128,17 @@ const settingGroup = (title, ...rows) => h('section', {}, title && h('h2', {}, t
 
 async function settings() {
   const [u, blocked, muted, state] = await Promise.all([api('GET', '/me'), api('GET', '/me/blocked'), api('GET', '/me/muted'), push.state()]);
-  const reports = u.admin && await api('GET', '/reports');
+  me = u;
+  const waiting = u.admin && !u.setup.length && (await api('GET', '/admin')).reports;
   const look = LOOKS.find(([v]) => v === stored('gorunum')) ?? LOOKS[0];
   return settingsPage('Ayarlar',
     h('a', { class: 'group me', href: '/ayarlar/profil' }, avatar(u, 'big'), h('span', { class: 'grow' }, h('b', {}, u.name || u.username), h('span', { class: 'soft line' }, `@${u.username}`), h('span', { class: 'line edit' }, 'Profili düzenle')), icon('next')),
     settingGroup('Uygulama', setting('look', 'Görünüm', '/ayarlar/gorunum', look[1]),
       setting('bell', 'Bildirimler', '/ayarlar/bildirimler', { on: 'Açık', off: 'Kapalı', denied: 'Kapalı' }[state])),
-    settingGroup('Hesap', !demo && setting('at', 'Kullanıcı adı', '/ayarlar/kullanici-adi', `@${u.username}`), !demo && setting('mail', 'E-posta', '/ayarlar/eposta', u.unverified ? 'Doğrulanmadı' : u.email || 'Ekle'),
+    settingGroup('Hesap', !demo && !u.official && setting('at', 'Kullanıcı adı', '/ayarlar/kullanici-adi', `@${u.username}`), setting('mail', 'E-posta', '/ayarlar/eposta', u.unverified ? 'Doğrulanmadı' : u.email || 'Bağla'),
       !demo && setting('key', 'Şifre', '/ayarlar/sifre')),
     settingGroup('Gizlilik', setting('lock', 'Hesap gizliliği', '/ayarlar/gizlilik', u.private ? 'Gizli' : 'Herkese açık'), !demo && setting('down', 'Verilerimi indir', '/ayarlar/verilerim'), setting('ban', 'Engellenenler', '/ayarlar/engellenenler', blocked.length ? num(blocked.length) : 'Yok'), setting('quiet', 'Sessize alınanlar', '/ayarlar/sessiz', muted.length ? num(muted.length) : 'Yok')),
-    reports && settingGroup('Yönetim', setting('flag', 'Şikâyetler', '/yonetim', reports.length ? num(reports.length) : 'Yok')),
+    u.admin && settingGroup('Yönetim', setting('shield', 'Yönetim paneli', '/yonetim', waiting > 0 && `${num(waiting)} şikâyet`)),
     settingGroup('Hakkında', setting('shield', 'Koşullar ve gizlilik', '/kosullar')),
     settingGroup(null, setting('out', 'Çıkış yap', act(logout), null, true),
       setting('bin', 'Hesabı sil', () => sheet('Hesabın silinsin mi?', (close) => form({ class: 'stack' }, [
@@ -1191,14 +1196,20 @@ async function privacySettings() {
   h('div', { class: 'brief' }, h('h2', {}, 'Nerede olduğun belli olmasın'), h('p', {}, 'Paylaşırken “Ne zaman görünsün?” seçeneğiyle damganı birkaç saat geciktirebilir, saatini de gizleyebilirsin.')));
 }
 
+/** E-posta bağlama formu; şifre biliniyorsa yeniden sorulmaz. */
+const mailForm = (secret, done, label = 'Bağla') => form({ class: 'stack' }, [field('E-posta', h('input', { name: 'email', type: 'email', required: true, maxlength: 200, autocomplete: 'email' }), demo && 'Deneme sürümünde e-posta gönderilmez, uydurma bir adres de yazabilirsin.'),
+  !demo && !secret && field('Şifren', passwordInput({ name: 'password', autocomplete: 'current-password' }))], label, async (f) => {
+  me = await api('PATCH', '/me', { password: secret, ...Object.fromEntries(f) }); remember(me); pages.clear();
+  toast(me.unverified ? 'E-postan bağlandı. Doğrulamak için gelen kutundaki bağlantıya dokun.' : 'E-postan bağlandı.'); done();
+});
+/** E-postası olmayan hesaba paylaşımdan önce gösterilir. */
+const mailFirst = () => h('div', {}, topbar('E-postanı bağla'), h('div', { class: 'pad stack' }, h('p', { class: 'soft' }, 'Fotoğraf paylaşmak ve yorum yapmak için hesabına bir e-posta bağla. Şifreni unutursan bağlantı buraya gelir, adresini kimse görmez.'), mailForm(null, () => go('/cek', true))));
+
 async function mailSettings() {
   const u = await api('GET', '/me');
-  return settingsPage('E-posta', h('p', { class: 'soft' }, u.email ? ['Kayıtlı adresin ', h('b', {}, u.email), '. Şifreni unutursan bağlantı buraya gelir.'] : 'Kayıtlı e-postan yok. Şifreni unutursan hesabına dönebilmek için ekle.'),
+  return settingsPage('E-posta', h('p', { class: 'soft' }, u.email ? ['Kayıtlı adresin ', h('b', {}, u.email), '. Şifreni unutursan bağlantı buraya gelir.'] : 'Hesabına bağlı e-posta yok. Paylaşım ve yorum yapabilmek, şifreni unutursan hesabına dönebilmek için bağla.'),
     u.unverified && h('div', { class: 'brief' }, h('p', {}, 'Bu adres henüz doğrulanmadı. Gelen kutundaki bağlantıya dokun. Bir gün içinde doğrulanmazsa paylaşım ve yorum kapanır.'), h('button', { class: 'btn alt small', onclick: act(async () => { await api('POST', '/me/verify'); toast('Yeni bağlantı gönderildi.'); }) }, 'Bağlantıyı yeniden gönder')),
-    form({ class: 'stack' }, [field('Yeni e-posta', h('input', { name: 'email', type: 'email', required: true, maxlength: 200, autocomplete: 'email' })),
-      field('Şifren', passwordInput({ name: 'password', autocomplete: 'current-password' }))], 'Kaydet', async (f) => {
-      me = await api('PATCH', '/me', Object.fromEntries(f)); remember(me); pages.clear(); toast('E-postan güncellendi.'); goBack();
-    }));
+    mailForm(null, goBack, u.email ? 'Değiştir' : 'Bağla'));
 }
 
 async function nameSettings() {
@@ -1213,8 +1224,96 @@ const passwordSettings = () => settingsPage('Şifre', form({ class: 'stack' }, [
 }));
 const dataSettings = () => settingsPage('Verilerimi indir', h('p', { class: 'soft' }, 'Profilin, damgaların, fotoğrafların, yorumların ve listelerin tek bir ZIP dosyası olarak iner.'), h('a', { class: 'btn', href: '/api/me/export', download: 'damga-verilerim.zip' }, icon('down'), 'İndir'));
 
-/** Yalnızca yöneticiler görür; sunucu da ayrıca denetler. */
-async function adminPage() {
+// ---- Yönetim paneli. Yalnızca yöneticiler görür; sunucu da ayrıca denetler. ----
+/** Panel açılmadan önce geçici şifre değiştirilir, e-posta bağlanır. */
+const SETUP = { sifre: ['key', 'Geçici şifreni değiştir', '/ayarlar/sifre'], eposta: ['mail', 'E-postanı bağla', '/ayarlar/eposta'], onay: ['mail', 'E-postanı doğrula', '/ayarlar/eposta'] };
+async function adminPage(tab) {
+  me = await api('GET', '/me'); drawTabs(here());
+  if (!me.admin) throw Object.assign(new Error('Bu sayfa bulunamadı.'), { status: 404 });
+  if (me.setup.length) return h('div', {}, topbar('Yönetim'), h('div', { class: 'pad stack settings' }, h('p', { class: 'soft' }, 'Yönetim panelini kullanmadan önce hesabını güvene al.'), settingGroup(null, me.setup.map((k) => setting(...SETUP[k])))));
+  const TABS = [['', 'Özet', adminHome], ['sikayetler', 'Şikâyetler', reportList], ['uyeler', 'Üyeler', memberList], ['damgalar', 'Damgalar', adminPosts], me.official && ['duyuru', 'Duyuru', announceForm], ['kayit', 'Kayıt', adminLog]].filter(Boolean);
+  const [, , build] = TABS.find(([k]) => k === (tab ?? '')) ?? TABS[0];
+  const nav = h('nav', { class: 'filters', 'aria-label': 'Yönetim bölümleri' }, TABS.map(([k, label]) => h('a', { href: `/yonetim${k && `/${k}`}`, 'aria-current': k === (tab ?? '') ? 'page' : null }, label)));
+  requestAnimationFrame(() => setTimeout(() => { const on = nav.querySelector('[aria-current]'); nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2; })); // seçili bölüm görünür kalsın
+  return h('div', {}, topbar('Yönetim'), nav, h('div', { class: 'pad stack admin' }, await build()));
+}
+const fullDate = (t) => fmt(t, undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+async function adminHome() {
+  const s = await api('GET', '/admin');
+  const tile = (n, label, sub, href) => h(href ? 'a' : 'div', { class: 'tile', href: href ?? null }, h('span', { class: 'soft small' }, label), h('b', {}, num(n)), sub && h('span', { class: 'soft tiny' }, sub));
+  const chart = (label, list) => { const top = Math.max(1, ...list); const day = (i) => fmt(s.days.from + i * 864e5 + 432e5, 'Europe/Istanbul', { day: 'numeric', month: 'short' });
+    return h('section', { class: 'card trend' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, label), h('span', { class: 'soft small' }, `Son 14 günde ${num(list.reduce((a, b) => a + b, 0))}`)),
+      h('div', { class: 'columns', role: 'img', 'aria-label': `${label}: ${list.map((n, i) => `${day(i)} ${n}`).join(', ')}` }, list.map((n, i) => h('span', { title: `${day(i)}: ${n}` }, n > 0 && h('small', {}, num(n)), h('i', { style: `height:${(n / top) * 72}px` })))),
+      h('div', { class: 'row soft tiny' }, h('span', { class: 'grow' }, day(0)), h('span', {}, 'Bugün'))); };
+  return [s.reports > 0 && h('a', { class: 'state', href: '/yonetim/sikayetler' }, icon('flag'), h('span', { class: 'grow' }, `${num(s.reports)} şikâyet karar bekliyor.`), icon('next')),
+    h('div', { class: 'tiles' }, tile(s.users.total, 'Üye', `Bugün ${num(s.users.today)}`, '/yonetim/uyeler'), tile(s.active, 'Etkin üye', 'Son 7 gün'), tile(s.posts.total, 'Damga', `Bugün ${num(s.posts.today)}`, '/yonetim/damgalar'),
+      tile(s.comments.total, 'Yorum', `Bugün ${num(s.comments.today)}`), tile(s.suspended, 'Askıda', 'Hesap', '/yonetim/uyeler/askida'), tile(s.noEmail, 'E-postasız', 'Hesap', '/yonetim/uyeler/postasiz')),
+    chart('Yeni üyeler', s.days.users), chart('Yeni damgalar', s.days.posts)];
+}
+const MEMBERS = [['hepsi', 'Hepsi'], ['askida', 'Askıda'], ['uyarili', 'Uyarılı'], ['postasiz', 'E-postasız'], ['yonetici', 'Yönetici']];
+async function memberList() {
+  let filter = MEMBERS.find(([k]) => k === here().split('/')[3])?.[0] ?? 'hepsi'; let term = ''; let last; let n = 0;
+  const list = h('ul', { class: 'list' }); const more = h('button', { class: 'btn alt small wide', hidden: true, onclick: act(() => load(true)) }, 'Daha fazla');
+  const row = (u) => h('li', {}, h('a', { class: 'row', href: `/yonetim/uye/${u.username}` }, avatar(u), h('span', { class: 'grow' }, h('b', { class: 'line' }, u.username, tick(u)), h('span', { class: 'soft line small' }, `${num(u.posts)} damga, ${fmt(u.createdAt, undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`)),
+    u.suspendedUntil ? h('span', { class: 'tag bad' }, 'Askıda') : u.admin ? h('span', { class: 'tag' }, u.official ? 'Resmi' : 'Yönetici') : u.warned > 0 && h('span', { class: 'tag' }, `${u.warned} uyarı`), icon('next')));
+  async function load(on = false) {
+    const mine = ++n;
+    const r = await api('GET', `/admin/users?filter=${filter}&q=${encodeURIComponent(term)}${on ? `&before=${last}` : ''}`);
+    if (mine !== n) return;
+    if (!on) list.replaceChildren();
+    list.append(...r.users.map(row)); last = r.users.at(-1)?.id; more.hidden = !r.more;
+    if (!list.children.length) list.append(h('li', { class: 'soft' }, 'Kimse bulunamadı.'));
+  }
+  let wait;
+  const chips = MEMBERS.map(([k, label]) => h('button', { 'aria-pressed': String(k === filter), onclick: act(async () => { filter = k; chips.forEach((b, i) => b.setAttribute('aria-pressed', String(MEMBERS[i][0] === k))); await load(); }) }, label));
+  await load();
+  return [h('input', { type: 'search', placeholder: 'Ad ya da tam e-posta', 'aria-label': 'Üye ara', oninput: (e) => { term = e.target.value.trim(); clearTimeout(wait); wait = setTimeout(() => load().catch((x) => toast(x.message)), 250); } }), h('div', { class: 'filters inside' }, chips), list, more];
+}
+async function memberPage(name) {
+  const u = await api('GET', `/admin/users/${name}`);
+  const say = (title, fields, label, body, done) => sheet(title, (close) => form({ class: 'stack' }, fields, label, async (f) => {
+    await api('POST', `/admin/users/${u.username}`, body(f)); close(); pages.clear(); toast(done); if (body(f).action === 'sil') go('/yonetim/uyeler', true); else go(here(), true);
+  }));
+  const reason = (hint = 'Kişiye gösterilir') => field('Neden', h('input', { name: 'reason', maxlength: 200, placeholder: hint }));
+  const secret = () => !demo && field('Senin şifren', passwordInput({ name: 'password', autocomplete: 'current-password' }));
+  const warn = () => say(`@${u.username} uyarılsın mı?`, [reason()], 'Uyar', (f) => ({ action: 'uyar', reason: f.get('reason') }), 'Uyarı gönderildi.');
+  const hold = () => say(`@${u.username} askıya alınsın mı?`, [h('p', { class: 'soft' }, 'Askıdayken paylaşım ve yorum yapamaz.'), field('Süre', h('select', { name: 'days' }, [[1, '1 gün'], [7, '7 gün'], [30, '30 gün']].map(([v, l]) => h('option', { value: v, selected: v === 7 }, l)))), reason()], 'Askıya al', (f) => ({ action: 'aski', days: Number(f.get('days')), reason: f.get('reason') }), 'Hesap askıya alındı.');
+  const erase = () => say(`@${u.username} silinsin mi?`, [h('p', { class: 'soft' }, 'Bütün damgaları ve yorumlarıyla kalıcı olarak silinir. Aynı e-postayla bir yıl yeniden hesap açılamaz.'), reason('Kayda yazılır'), secret()], 'Hesabı sil', (f) => ({ action: 'sil', reason: f.get('reason'), password: f.get('password') }), 'Hesap silindi.');
+  const role = () => say(u.admin ? 'Yöneticilik kaldırılsın mı?' : `@${u.username} yönetici olsun mu?`, [h('p', { class: 'soft' }, u.admin ? 'Artık yönetim paneline giremez.' : 'Şikâyetleri sonuçlandırabilir, üyeleri askıya alabilir ve silebilir. Yalnızca güvendiğin birini seç.'), secret()], u.admin ? 'Kaldır' : 'Yönetici yap', (f) => ({ action: u.admin ? 'yonetici-kaldir' : 'yonetici', password: f.get('password') }), 'Kaydedildi.');
+  const fact = (k, v) => h('div', { class: 'row' }, h('dt', { class: 'soft grow' }, k), h('dd', {}, v));
+  const self = u.username === me.username;
+  return h('div', {}, topbar('Üye'), h('div', { class: 'pad stack settings admin' }, h('a', { class: 'group me', href: `/u/${u.username}` }, avatar(u, 'big'), h('span', { class: 'grow' }, h('b', {}, u.name || u.username, tick(u)), h('span', { class: 'soft line' }, `@${u.username}`), h('span', { class: 'line edit' }, 'Profili aç')), icon('next')),
+    u.suspendedUntil && h('p', { class: 'state' }, icon('ban'), h('span', { class: 'grow' }, `Askıda. Bitiş: ${fullDate(u.suspendedUntil)}`)),
+    h('dl', { class: 'card facts' }, fact('E-posta', u.email ? `${u.email}${u.verified ? '' : ', doğrulanmadı'}` : 'Bağlı değil'), fact('Hesap', u.private ? 'Gizli' : 'Herkese açık'), fact('Katıldı', fullDate(u.createdAt)), fact('Son giriş günü', u.seenAt ? fmt(u.seenAt, undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : 'Oturumu yok'),
+      fact('Damga', num(u.posts)), fact('Yorum', num(u.comments)), fact('Takipçi', num(u.followers)), fact('Bekleyen şikâyet', num(u.reports)), fact('Uyarı', num(u.warned))),
+    !self && !u.admin && settingGroup('İşlemler', setting('flag', 'Uyar', warn), u.suspendedUntil ? setting('ban', 'Askıyı kaldır', act(async () => { await api('POST', `/admin/users/${u.username}`, { action: 'aski-kaldir' }); pages.clear(); toast('Askı kaldırıldı.'); go(here(), true); })) : setting('ban', 'Askıya al', hold), me.official && setting('shield', 'Yönetici yap', role), setting('bin', 'Hesabı sil', erase, null, true)),
+    !self && u.admin && !u.official && me.official && settingGroup('İşlemler', setting('shield', 'Yöneticiliği kaldır', role, null, true)),
+    u.log.length > 0 && h('section', {}, h('h2', {}, 'Bu hesaba yapılanlar'), h('ul', { class: 'list card pad' }, u.log.map(logRow)))));
+}
+const logRow = (r) => h('li', { class: 'log' }, h('b', {}, r.action), r.target && [' ', h('span', {}, r.target)], r.detail && h('span', { class: 'line2 small' }, r.detail), h('span', { class: 'soft tiny line2' }, `${r.admin}, ${fullDate(r.createdAt)}`));
+async function adminLog() {
+  const list = h('ul', { class: 'list card pad' }); let last;
+  const more = h('button', { class: 'btn alt small wide', onclick: act(() => load()) }, 'Daha eski');
+  async function load() { const r = await api('GET', `/admin/log${last ? `?before=${last}` : ''}`); list.append(...r.rows.map(logRow)); last = r.rows.at(-1)?.id; more.hidden = !r.more; }
+  await load();
+  return list.children.length ? [h('p', { class: 'soft small' }, 'Yöneticilerin yaptığı işlemler. Kayıtlar bir yıl saklanır.'), list, more] : emptyBox('Kayıt yok', 'Yöneticilerin yaptığı her işlem burada görünür.', null, 'doc');
+}
+async function adminPosts() {
+  const grid = h('ul', { class: 'stack' }); let last;
+  const more = h('button', { class: 'btn alt small wide', onclick: act(() => load()) }, 'Daha fazla');
+  const row = (p) => { const li = h('li', { class: 'card case row' }, h('button', { 'aria-label': 'Fotoğrafı büyüt', onclick: () => photoViewer(h, iconBtn, p.photos, 0, p.place.name) }, h('img', { src: p.thumb, alt: `${p.place.name}, @${p.user.username}`, loading: 'lazy' })),
+    h('div', { class: 'grow' }, h('a', { class: 'name', href: `/yonetim/uye/${p.user.username}` }, `@${p.user.username}`), h('p', { class: 'small' }, h('a', { class: 'plainlink', href: `/d/${p.id}` }, p.place.name)), p.note && h('p', { class: 'note small' }, p.note), h('p', { class: 'soft tiny' }, longDate(p.takenAt, p.tz, p.hideTime))),
+    iconBtn('bin', 'Damgayı sil', () => sheet('Damga silinsin mi?', (close) => form({ class: 'stack' }, [h('p', { class: 'soft' }, 'Kalıcı olarak silinir, sahibine bildirilir.'), field('Neden', h('input', { name: 'reason', maxlength: 200, placeholder: 'Kişiye gösterilir' }))], 'Sil', async (f) => { await api('DELETE', `/admin/posts/${p.id}`, { reason: f.get('reason') }); close(); li.remove(); pages.clear(); toast('Silindi.'); })))); return li; };
+  async function load() { const r = await api('GET', `/admin/posts${last ? `?before=${last}` : ''}`); grid.append(...r.posts.map(row)); last = r.posts.at(-1)?.id; more.hidden = !r.more; }
+  await load();
+  return grid.children.length ? [h('p', { class: 'soft small' }, 'En yeniler önce. Gizli hesapların paylaşımları burada görünmez.'), grid, more] : emptyBox('Henüz damga yok', 'Paylaşılan damgalar burada sıralanır.', null, 'camera');
+}
+const announceForm = () => form({ class: 'stack' }, [h('p', { class: 'soft' }, 'Duyuru bütün üyelerin Bildirimler sayfasında görünür. Geri alınamaz.'),
+  field('Başlık', h('input', { name: 'title', required: true, minlength: 3, maxlength: 60 })), field('Duyuru', h('textarea', { name: 'body', rows: 5, required: true, minlength: 3, maxlength: 400 })),
+  switchRow('Telefonlara da gönder', 'Bildirime izin verenlerin telefonu çalar', { name: 'push' }), !demo && field('Senin şifren', passwordInput({ name: 'password', autocomplete: 'current-password' }))], 'Gönder', async (f, el) => {
+  const { sent } = await api('POST', '/admin/announce', { ...Object.fromEntries(f), push: f.has('push') }); el.reset(); toast(`Duyuru ${num(sent)} üyeye gönderildi.`);
+});
+async function reportList() {
   const list = await api('GET', '/reports');
   const KIND = { post: 'Damga', comment: 'Yorum', tip: 'Mekan yorumu', user: 'Hesap' };
   const why = Object.fromEntries(REASONS);
@@ -1241,7 +1340,7 @@ async function adminPage() {
       h('div', { class: 'row' }, h('button', { class: 'btn alt small grow', onclick: act(finish('kapat', 'Şikâyet kapatıldı.')) }, 'Sorun yok'), h('button', { class: 'btn red small grow', onclick: choose }, 'İşlem yap')));
     return li;
   }));
-  const page = h('div', {}, topbar('Şikâyetler'), h('div', { class: 'pad' }, box));
+  const page = h('div', {}, box);
   none();
   return page;
 }
@@ -1282,6 +1381,7 @@ async function postPage(id) {
 const WHEN = [[0, 'Hemen', 'Damga hemen görünür'], [60, '1 saat sonra'], [180, '3 saat sonra'], [1440, 'Yarın bu saatte']];
 const MAX_PHOTOS = 4;
 async function capture() {
+  if (me.needsEmail) return mailFirst();
   const root = h('div', { class: 'capture' }); const turn = visit;
   let stream = null; let facing = 'environment'; let closed = false; let starting = 0;
   let draft = null;         // çekilen fotoğraflar ve yazılanlar; telefonda da saklanır
@@ -1465,7 +1565,7 @@ const ROUTES = [
   [/^\/davet\/([a-z0-9_.]+)$/, profile, 'Profil'], [/^\/hosgeldin$/, hello, 'Hoş geldin'], [/^\/kvkk$/, legalPage('kvkk'), 'KVKK'], [/^\/kosullar$/, legalPage('kosullar'), 'Kullanım koşulları'],
   [/^\/sifre$/, forgotPage, 'Şifremi unuttum'], [/^\/sifre\/([\w-]+)$/, resetPage, 'Yeni şifre'],
   [/^\/u\/([a-z0-9_.]+)$/, profile, 'Profil'], [/^\/d\/(\d+)$/, postPage, 'Damga'], [/^\/m\/(\d+|[a-z]+:[a-z0-9-]+)$/, placePage, 'Mekan'],
-  [/^\/p\/([\w-]+)$/, sharedPage, 'Damga'], [/^\/onay\/([\w-]+)$/, verifyPage, 'E-posta'], [/^\/yonetim$/, adminPage, 'Şikâyetler'],
+  [/^\/p\/([\w-]+)$/, sharedPage, 'Damga'], [/^\/onay\/([\w-]+)$/, verifyPage, 'E-posta'], [/^\/yonetim\/uye\/([a-z0-9_.]+)$/, memberPage, 'Üye'], [/^\/yonetim(?:\/(sikayetler|uyeler|damgalar|duyuru|kayit)(?:\/(?:askida|postasiz))?)?$/, adminPage, 'Yönetim'],
   [/^\/ayarlar\/kullanici-adi$/, nameSettings, 'Kullanıcı adı'], [/^\/ayarlar\/sifre$/, passwordSettings, 'Şifre'], [/^\/ayarlar\/verilerim$/, dataSettings, 'Verilerimi indir'],
 ];
 // Deneme sürümü adres çubuğunu kullanamaz; geçmişini `trail` tutar.
@@ -1495,7 +1595,7 @@ async function pollDot() {
 setInterval(() => { pollDot(); sendWaiting(); }, 45e3);
 addEventListener('online', () => sendWaiting());
 
-const fullScreen = (path) => path === '/cek' || path.startsWith('/ozet/');
+const fullScreen = (path) => (path === '/cek' && !me.needsEmail) || path.startsWith('/ozet/');
 const OPEN = /^\/(kvkk|kosullar|sifre|p|onay)(\/|$)/; // giriş yapmadan açılan sayfalar
 function drawTabs(path) {
   tabs.hidden = !me || fullScreen(path) || path === '/hosgeldin';

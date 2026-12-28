@@ -76,3 +76,44 @@ export function resolveReport(db, photoDir, id, action) {
   for (const f of files) removePhotoFiles(photoDir, f);
   return told;
 }
+
+const ban = (db, email) => email && db.prepare('INSERT INTO banned VALUES (?, ?) ON CONFLICT (email) DO UPDATE SET until = excluded.until').run(mailHash(email), Date.now() + 365 * DAY);
+const RULES = 'Kullanım koşullarını Ayarlar’dan okuyabilirsin.';
+/** Yönetim panelinden bir hesaba yapılan işlem. @returns oluşan duyurular */
+export function accountAction(db, photoDir, id, action, { days = 7, reason = '' } = {}) {
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  const why = reason && `Neden: ${reason}. `;
+  if (action === 'uyar') {
+    db.prepare('UPDATE users SET warned = warned + 1 WHERE id = ?').run(id);
+    return [addNotice(db, id, 'Uyarı aldın', `${why}Tekrarında hesabın askıya alınabilir. ${RULES}`, '/kosullar')];
+  }
+  if (action === 'aski') {
+    db.prepare('UPDATE users SET suspended_until = ?, warned = warned + 1 WHERE id = ?').run(Date.now() + days * DAY, id);
+    return [addNotice(db, id, `Hesabın ${days} gün askıya alındı`, `${why}Bu sürede paylaşım ve yorum yapamazsın. ${RULES}`, '/kosullar')];
+  }
+  if (action === 'aski-kaldir') {
+    db.prepare('UPDATE users SET suspended_until = NULL WHERE id = ?').run(id);
+    return [addNotice(db, id, 'Hesabının askısı kaldırıldı', 'Yeniden paylaşım ve yorum yapabilirsin.')];
+  }
+  if (action === 'yonetici' || action === 'yonetici-kaldir') {
+    db.prepare('UPDATE users SET admin = ? WHERE id = ?').run(action === 'yonetici' ? 1 : 0, id);
+    return action === 'yonetici' ? [addNotice(db, id, 'Yönetici oldun', 'Yönetim paneli Ayarlar sayfana eklendi.', '/yonetim')] : [];
+  }
+  const files = [...photosOf(db, 'user_id', id), u.avatar].filter(Boolean);
+  ban(db, u.email);
+  dropReports(db, 'user', [id]);
+  for (const [kind, table] of [['post', 'posts'], ['comment', 'comments'], ['tip', 'tips']]) dropReports(db, kind, db.prepare(`SELECT id FROM ${table} WHERE user_id = ?`).all(id).map((r) => r.id));
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  for (const f of files) removePhotoFiles(photoDir, f);
+  return [];
+}
+const dropReports = (db, kind, ids) => { const del = db.prepare('DELETE FROM reports WHERE kind = ? AND target_id = ?'); for (const id of ids) del.run(kind, id); };
+/** Şikâyet beklemeden silinen damga. */
+export function erasePost(db, photoDir, post, reason) {
+  const files = photosOf(db, 'id', post.id);
+  for (const f of files) db.prepare('UPDATE users SET avatar = NULL WHERE avatar = ?').run(f);
+  dropReports(db, 'post', [post.id]);
+  db.prepare('DELETE FROM posts WHERE id = ?').run(post.id);
+  for (const f of files) removePhotoFiles(photoDir, f);
+  return [addNotice(db, post.user_id, 'Damgan kaldırıldı', `${reason ? `Neden: ${reason}. ` : 'Kurallara aykırı bulundu. '}${RULES}`, '/kosullar')];
+}

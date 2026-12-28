@@ -4,15 +4,16 @@ export function seed(landmarks) {
   const now = Date.now();
   const midnight = Math.floor((now + 3 * 36e5) / DAY) * DAY - 3 * 36e5; // İstanbul gece yarısı
   const at = (days, hour, minute) => midnight - days * DAY + (hour * 60 + minute) * 6e4;
-  const user = (name, bio, avatar, days) => ({ name, bio, avatar: avatar && `img/${avatar}.jpg`, createdAt: now - days * DAY, sample: true });
+  const user = (name, bio, avatar, days) => ({ name, bio, avatar: avatar && `img/${avatar}.jpg`, createdAt: now - days * DAY, sample: true, email: `${name.toLowerCase().replace(/[^a-z]/g, '')}@ornek.test` });
   const places = Object.fromEntries(landmarks.map((l, i) => [l.key, { id: i + 1, name: l.name, district: l.district, city: l.city, kind: 'landmark' }]));
   places.istiklal = { id: 91, name: 'İstiklal Caddesi', district: 'Beyoğlu', city: 'İstanbul', kind: 'osm' };
   places.vapur = { id: 92, name: 'Karaköy İskelesi', district: 'Beyoğlu', city: 'İstanbul', kind: 'osm' };
   const post = (id, u, place, photo, takenAt, likes, note, people = []) => ({ id, people, user: u, place: places[place] ? place : `landmark:${place}`, photo: `img/${photo}.jpg`, note, takenAt, tz: 'Europe/Istanbul', likes, credit: 'Unsplash' });
   const comment = (id, p, u, createdAt, body, likes = 0, parentId = null) => ({ id, post: p, user: u, createdAt, body, likes, parentId });
   return {
-    me: null, next: 1000, seen: 0, blocks: [], muted: [], quiet: [], requests: [], asked: [], wishes: ['landmark:anitkabir', 'landmark:efes'], notes: [], places,
+    me: null, next: 1000, seen: 0, blocks: [], muted: [], quiet: [], requests: [], asked: [], log: [], reports: [[1, 'post', 107, 'uygunsuz', 1], [2, 'comment', 5, 'diger', 2], [3, 'user', 'can.deniz', 'spam', 1]].map(([id, kind, target, reason, count]) => ({ id, kind, target, reasons: [reason], count, createdAt: now - id * 5 * 36e5 })), wishes: ['landmark:anitkabir', 'landmark:efes'], notes: [], places,
     users: {
+      damga: { ...user('Damga', 'Damga’nın resmi hesabı', null, 240), official: true, admin: true, email: 'resmi@ornek.test' },
       elif_geziyor: user('Elif Aydın', 'Hafta sonları yoldayım. Sıradaki durak: Mardin', 'av-elif', 210),
       mert34: user('Mert Koç', 'İstanbul’u yürüyerek geziyorum', 'av-mert', 160),
       zeynepyolda: user('Zeynep Şahin', 'Vapur, simit, fotoğraf', 'av-zeynep', 95),

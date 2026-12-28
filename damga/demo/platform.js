@@ -12,7 +12,7 @@ import { seed } from './seed.js';
 import { fold, placeFilter, byName, distance, land } from './atlas.js';
 
 export const demo = true;
-const KEY = 'damga-deneme-9';
+const KEY = 'damga-deneme-10';
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
@@ -27,11 +27,15 @@ const near = (point) => (point.lat < 1 ? [UNKNOWN] : all).map((l) => ({ ...l, la
 const fail = (m) => { throw Object.assign(new Error(m), { status: /bulunamadı|yok\.$/.test(m) ? 404 : 400 }); };
 const tr = (s) => (s ?? '').toLocaleLowerCase('tr');
 const where = (p) => [p.district, p.city, land(p.country)].filter(Boolean).join(', ');
-const user = (n) => ({ username: n, name: D.users[n].name, avatar: D.users[n].avatar ?? null });
+const user = (n) => ({ username: n, name: D.users[n].name, avatar: D.users[n].avatar ?? null, ...(D.users[n].official && { official: true }) });
 const follows = (a, b) => D.follows.some(([x, y]) => x === a && y === b);
 const blocked = (n) => D.blocks.includes(n);
 const listed = (n) => ({ ...user(n), bio: D.users[n].bio, following: follows(D.me, n), private: !!D.users[n].private, requested: D.asked.includes(n) });
-const mine = () => ({ ...user(D.me), bio: D.users[D.me].bio, private: !!D.users[D.me].private, quiet: D.quiet, suspendedUntil: null });
+const mine = () => ({ ...user(D.me), bio: D.users[D.me].bio, private: !!D.users[D.me].private, quiet: D.quiet, suspendedUntil: until(D.me), email: D.users[D.me].email ?? null, needsEmail: !D.users[D.me].email, admin: !!D.users[D.me].admin, setup: [] });
+const until = (n) => (D.users[n].suspendedUntil > Date.now() ? D.users[n].suspendedUntil : null);
+const mayWrite = () => { if (!D.users[D.me].email) fail('Devam etmek için önce hesabına e-posta bağla: Ayarlar > E-posta.'); if (until(D.me)) fail('Hesabın askıda. Bu sürede paylaşım ve yorum yapamazsın.'); };
+/** Bildirimler hesaba göre ayrılmaz; yalnızca yönetim duyurularının sahibi vardır (`to`). */
+const myNotes = () => D.notes.filter((n) => (n.kind === 'notice' ? !n.to || n.to === D.me : D.users[n.user] && n.user !== D.me && !blocked(n.user)));
 /** Gizli hesabı yalnızca takipçileri görür; etiketlenen kişi o damgayı görür. */
 const open = (n) => n === D.me || !D.users[n].private || follows(D.me, n);
 const dayOnly = (p) => { const d = new Date(p.takenAt); d.setHours(12, 0, 0, 0); return +d; };
@@ -109,11 +113,87 @@ const setFlag = (id, flag, on) => {
   return shape(p);
 };
 
+// ---- Yönetim paneli ----
+const boss = () => D.users[D.me].admin || fail('Bulunamadı.');
+const log = (action, target = '', detail = '') => D.log.unshift({ id: ++D.next, admin: D.me, action, target, detail, createdAt: Date.now() });
+const inform = (to, title, body, link = null) => D.notes.unshift({ id: ++D.next, kind: 'notice', to, title, body, url: link, createdAt: Date.now() });
+const RULES = 'Kullanım koşullarını Ayarlar’dan okuyabilirsin.';
+const member = (n) => { const u = D.users[n]; return { ...user(n), id: n, email: u.email?.replace(/^(.)[^@]*/, '$1***') ?? null, verified: !!u.email, createdAt: u.createdAt, seenAt: u.sample && !u.official ? Date.now() - 864e5 : Date.now(), posts: D.posts.filter((p) => p.user === n).length,
+  warned: u.warned ?? 0, suspendedUntil: until(n), admin: !!u.admin, official: !!u.official, private: !!u.private }; };
+function dropPost(id) { D.posts = D.posts.filter((p) => p.id !== id); D.comments = D.comments.filter((c) => c.post !== id); D.reports = D.reports.filter((r) => r.kind !== 'post' || r.target !== id); }
+function dropUser(n) {
+  for (const p of D.posts.filter((x) => x.user === n)) dropPost(p.id);
+  D.comments = D.comments.filter((c) => c.user !== n); D.tips = D.tips.filter((t) => t.user !== n); D.notes = D.notes.filter((x) => x.user !== n && x.to !== n); D.follows = D.follows.filter((f) => !f.includes(n));
+  for (const p of D.posts) p.people = p.people?.filter((x) => x !== n);
+  D.reports = D.reports.filter((r) => r.kind !== 'user' || r.target !== n);
+  for (const k of ['blocks', 'muted', 'requests', 'asked']) D[k] = D[k].filter((x) => x !== n);
+  delete D.users[n];
+}
+const punish = (n, days, why = '') => { const u = D.users[n]; u.suspendedUntil = Date.now() + days * 864e5; u.warned = (u.warned ?? 0) + 1; inform(n, `Hesabın ${days} gün askıya alındı`, `${why}Bu sürede paylaşım ve yorum yapamazsın. ${RULES}`, '/kosullar'); };
+const warn = (n, why = '') => { D.users[n].warned = (D.users[n].warned ?? 0) + 1; inform(n, 'Uyarı aldın', `${why}Tekrarında hesabın askıya alınabilir. ${RULES}`, '/kosullar'); };
+const DONE = { uyar: 'Uyardı', aski: 'Askıya aldı', 'aski-kaldir': 'Askıyı kaldırdı', sil: 'Hesabı sildi', yonetici: 'Yönetici yaptı', 'yonetici-kaldir': 'Yöneticiliği kaldırdı' };
+function openReports() {
+  const list = D.reports.map((r) => {
+    const p = r.kind === 'post' && D.posts.find((x) => x.id === r.target); const c = r.kind === 'comment' && (D.comments.find((x) => x.id === r.target));
+    const n = r.kind === 'user' ? r.target : (p || c)?.user; const u = D.users[n];
+    return u && { ...r, text: p ? p.note : c ? c.body : u.bio, photo: p ? p.photo : null, thumb: p ? p.thumb ?? p.photo : null, extra: p ? (p.more ?? []) : [], postId: p ? p.id : c ? c.post : null, placeId: null, username: n, admin: !!u.admin, warned: u.warned ?? 0, suspended: !!until(n), hidden: false };
+  });
+  return list.filter(Boolean).sort((a, b) => b.count - a.count);
+}
+
 const ROUTES = {
+  'GET /reports': () => { boss(); return openReports(); },
+  'POST /reports/:': (id, { action }) => {
+    boss();
+    const r = openReports().find((x) => x.id === +id) ?? fail('Bu şikâyet zaten sonuçlandırılmış; bulunamadı.');
+    D.reports = D.reports.filter((x) => x.id !== r.id);
+    if (action === 'uyar') warn(r.username);
+    if (action === 'aski') punish(r.username, 7);
+    if (action === 'sil' || action === 'aski') {
+      if (r.kind === 'post') dropPost(r.target); else if (r.kind === 'comment') D.comments = D.comments.filter((c) => c.id !== r.target && c.parentId !== r.target); else if (action === 'sil') dropUser(r.username);
+      if (r.kind !== 'user' && action === 'sil') inform(r.username, 'İçeriğin kaldırıldı', `Kurallara aykırı bulundu. ${RULES}`, '/kosullar');
+    }
+    log({ kapat: 'Şikâyeti kapattı', uyar: 'Şikâyet üzerine uyardı', sil: 'Şikâyet edileni sildi', aski: 'Şikâyet üzerine askıya aldı' }[action], `@${r.username}`, { post: 'Damga', comment: 'Yorum', user: 'Hesap' }[r.kind]);
+    return {};
+  },
+  'GET /admin': () => {
+    boss();
+    const now = Date.now(); const today = Math.floor((now + 3 * 36e5) / 864e5) * 864e5 - 3 * 36e5; const us = Object.values(D.users);
+    const count = (list, f) => ({ total: list.length, today: list.filter((x) => x[f] >= today).length });
+    const perDay = (list, f) => Array.from({ length: 14 }, (_, i) => list.filter((x) => x[f] >= today - (13 - i) * 864e5 && x[f] < today - (12 - i) * 864e5).length);
+    return { users: count(us, 'createdAt'), posts: count(D.posts, 'takenAt'), comments: count(D.comments, 'createdAt'), active: us.length, reports: openReports().length, suspended: Object.keys(D.users).filter(until).length,
+      noEmail: us.filter((u) => !u.email).length, days: { from: today - 13 * 864e5, users: perDay(us, 'createdAt'), posts: perDay(D.posts, 'takenAt') } };
+  },
+  'GET /admin/users': (_, __, q) => {
+    boss();
+    const term = fold(q.get('q') ?? '').trim().replace(/^@/, ''); const f = q.get('filter');
+    const ok = { hepsi: () => true, askida: (u) => u.suspendedUntil, uyarili: (u) => u.warned > 0, postasiz: (u) => !u.email, yonetici: (u) => u.admin }[f];
+    return { users: Object.keys(D.users).filter((n) => (term.includes('@') ? D.users[n].email?.toLowerCase() === term : fold(`${n} ${D.users[n].name}`).includes(term))).map(member).filter(ok).sort((a, b) => b.createdAt - a.createdAt), more: false };
+  },
+  'GET /admin/users/:': (n) => {
+    boss(); if (!D.users[n]) fail('Böyle bir kullanıcı yok.');
+    return { ...member(n), comments: D.comments.filter((c) => c.user === n).length, followers: D.follows.filter(([, b]) => b === n).length, reports: openReports().filter((r) => r.username === n).length, log: D.log.filter((l) => l.target === `@${n}`).slice(0, 10) };
+  },
+  'POST /admin/users/:': (n, { action, days, reason = '' }) => {
+    boss(); const u = D.users[n] ?? fail('Böyle bir kullanıcı yok.'); const why = reason.trim() && `Neden: ${reason.trim()}. `;
+    if (action === 'uyar') warn(n, why);
+    if (action === 'aski') punish(n, days, why);
+    if (action === 'aski-kaldir') { u.suspendedUntil = null; inform(n, 'Hesabının askısı kaldırıldı', 'Yeniden paylaşım ve yorum yapabilirsin.'); }
+    if (action.startsWith('yonetici')) { u.admin = action === 'yonetici'; if (u.admin) inform(n, 'Yönetici oldun', 'Yönetim paneli Ayarlar sayfana eklendi.', '/yonetim'); }
+    if (action === 'sil') dropUser(n);
+    log(DONE[action], `@${n}`, [action === 'aski' && `${days} gün`, reason.trim()].filter(Boolean).join(', ')); return {};
+  },
+  'GET /admin/posts': () => { boss(); return { posts: D.posts.filter((p) => !D.users[p.user].private).slice(0, 48).map(shape), more: false }; },
+  'DELETE /admin/posts/:': (id, { reason = '' }) => {
+    boss(); const p = D.posts.find((x) => x.id === +id) ?? fail('Bu damga bulunamadı.');
+    dropPost(p.id); inform(p.user, 'Damgan kaldırıldı', `${reason.trim() ? `Neden: ${reason.trim()}. ` : 'Kurallara aykırı bulundu. '}${RULES}`, '/kosullar'); log('Damga sildi', `@${p.user}`, reason.trim()); return {};
+  },
+  'POST /admin/announce': (_, b) => { boss(); inform(null, b.title.trim(), b.body.trim()); log('Duyuru gönderdi', '', b.title.trim()); return { sent: Object.keys(D.users).length - 1 }; },
+  'GET /admin/log': () => { boss(); return { rows: D.log.slice(0, 100), more: false }; },
   'POST /register': (_, b) => {
     const n = b.username.trim().toLowerCase().split('@')[0];
     if (!/^[a-z0-9_.]{3,20}$/.test(n)) fail('Kullanıcı adı 3–20 karakter olmalı; harf (a–z), rakam, nokta ve alt çizgi kullanılabilir.');
-    if (D.users[n]?.sample) fail('Bu kullanıcı adı alınmış.');
+    if (D.users[n]?.sample && !D.users[n].official) fail('Bu kullanıcı adı alınmış.');
     if (!D.users[n]) {
       D.users[n] = { name: '', bio: '', createdAt: Date.now() };
       const lastYear = new Date(); lastYear.setFullYear(lastYear.getFullYear() - 1); // hatırlatma denenebilsin
@@ -141,7 +221,8 @@ const ROUTES = {
   'POST /logout': () => { D.me = null; return {}; },
   'GET /me': () => mine(),
   'PATCH /me': (_, b) => { 
-    for (const k of ['name', 'bio', 'avatar']) if (k in b) D.users[D.me][k] = b[k].trim();
+    if ('email' in b && !/^\S+@\S+\.\S+$/.test(b.email.trim())) fail('Geçerli bir e-posta yaz.');
+    for (const k of ['name', 'bio', 'avatar', 'email']) if (k in b) D.users[D.me][k] = b[k].trim();
     if (b.quiet) D.quiet = b.quiet;
     if ('private' in b) {
       D.users[D.me].private = b.private;
@@ -158,8 +239,8 @@ const ROUTES = {
   'GET /requests': () => D.requests.filter((n) => !blocked(n)).map(listed),
   'PUT /requests/:': (n) => { D.requests = D.requests.filter((x) => x !== n); if (!follows(n, D.me)) D.follows.unshift([n, D.me]); return {}; },
   'DELETE /requests/:': (n) => { D.requests = D.requests.filter((x) => x !== n); return {}; },
-  'GET /notifications': () => D.notes.filter((n) => !blocked(n.user)).map((n) => ({ ...n, fresh: n.createdAt > D.seen, user: listed(n.user) })),
-  'GET /notifications/count': () => ({ count: D.requests.length + D.notes.filter((n) => !blocked(n.user) && n.createdAt > D.seen).length }),
+  'GET /notifications': () => myNotes().map((n) => ({ ...n, fresh: n.createdAt > D.seen, user: n.user && listed(n.user) })),
+  'GET /notifications/count': () => ({ count: D.requests.length + myNotes().filter((n) => n.createdAt > D.seen).length }),
   'POST /notifications/seen': () => { D.seen = Date.now(); return {}; },
   'POST /nearby': (_, b) => { const c = near(b); return { candidates: c, area: c[0] }; },
   'GET /posts': (_, __, q) => {
@@ -172,6 +253,7 @@ const ROUTES = {
     return { posts: ps.map(shape), more: false };
   },
   'POST /posts': (_, b) => {
+    mayWrite();
     if (D.posts.filter((x) => x.user === D.me && x.takenAt > Date.now() - 864e5).length >= 60) fail('Bugünlük damga sınırına ulaştın. Yarın devam edebilirsin.');
     const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, thumb: b.thumb, more: (b.more ?? []).map((x) => x.photo), note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0, people: b.people, hideTime: !!b.hideTime, waitsUntil: b.delay ? Date.now() + b.delay * 6e4 : null };
     if (D.posts.filter((x) => x.user === D.me && x.place === p.place && x.takenAt > Date.now() - 864e5).length >= 5) fail('Aynı yere bir günde en fazla 5 damga basabilirsin.');
@@ -207,6 +289,7 @@ const ROUTES = {
   'DELETE /posts/:/save': (id) => setFlag(+id, 'saved', false),
   'GET /posts/:/comments': (id) => commentsOf(+id).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, parentId: c.parentId ?? null, likes: c.likes ?? 0, liked: !!c.liked, user: user(c.user), mine: c.user === D.me, canDelete: c.user === D.me || findPost(+id).user === D.me })),
   'POST /posts/:/comments': (id, b) => {
+    mayWrite();
     if (!b.body.trim()) fail('Boş yorum gönderilemez.');
     const to = D.comments.find((c) => c.id === b.replyTo);
     D.comments.push({ id: ++D.next, post: +id, user: D.me, body: b.body.trim(), createdAt: Date.now(), parentId: to && (to.parentId ?? to.id) }); return {};
@@ -226,7 +309,7 @@ const ROUTES = {
     return [...new Set(recent.map((p) => p.user))].sort((a, b) => rank(a) - rank(b))
       .map((n) => ({ user: user(n), posts: recent.filter((p) => p.user === n).reverse().map(shape) }));
   },
-  'GET /suggestions': () => Object.keys(D.users).filter((n) => n !== D.me && !blocked(n) && !follows(D.me, n) && D.posts.some((p) => p.user === n)).map(listed),
+  'GET /suggestions': () => Object.keys(D.users).filter((n) => n !== D.me && !blocked(n) && !follows(D.me, n) && (D.users[n].official || D.posts.some((p) => p.user === n))).map(listed),
   'GET /users/:': (n) => profile(findUser(n)),
   'GET /users/:/followers': (n) => D.follows.filter(([a, b]) => b === n && !blocked(a)).map(([a]) => listed(a)),
   'GET /users/:/following': (n) => D.follows.filter(([a, b]) => a === n && !blocked(b)).map(([, b]) => listed(b)),
@@ -276,6 +359,7 @@ const ROUTES = {
   'GET /map': () => ({ been: [...visitsOf(D.me).keys()], wished: D.wishes, extra: [] }),
   'GET /places/:/tips': (id, _, q) => tipsOf(+id).filter((t) => t.id < Number(q.get('before') ?? 1e15)).slice(0, 20).map((t) => ({ ...t, mine: t.user === D.me, held: false, user: user(t.user) })),
   'PUT /places/:/tip': (id, b) => {
+    mayWrite();
     if (!b.stars) fail('Bir puan seç.');
     const old = D.tips.find((t) => t.place === +id && t.user === D.me); const t = { stars: b.stars, best: b.best, body: b.body.trim(), createdAt: Date.now() };
     if (old) Object.assign(old, t); else D.tips.push({ id: ++D.next, place: +id, user: D.me, ...t });
@@ -300,7 +384,7 @@ export async function api(method, url, body = {}) {
   const [path, qs] = url.split('?');
   const parts = path.split('/'); // ['', 'posts', '12', 'like']
   let key = `${method} ${path}`; let arg;
-  if (!ROUTES[key]) { arg = parts[2]; parts[2] = ':'; key = `${method} ${parts.join('/')}`; }
+  if (!ROUTES[key] && parts[1] === 'admin') { arg = parts[3]; parts[3] = ':'; key = `${method} ${parts.join('/')}`; } else if (!ROUTES[key]) { arg = parts[2]; parts[2] = ':'; key = `${method} ${parts.join('/')}`; }
   if (!ROUTES[key]) fail('Bulunamadı.');
   if (['POST /posts', 'GET /posts/:', 'GET /places/:', 'GET /landmarks', 'GET /routes/:', 'GET /known/:'].includes(key)) await stories;
   const out = structuredClone(ROUTES[key](arg, body, new URLSearchParams(qs)));

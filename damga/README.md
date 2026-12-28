@@ -75,7 +75,8 @@ servisin yanıtı, yuvarlanmış noktayla ve kime ait olduğu yazılmadan 90 gü
   Yedek aynı diskteyse disk bozulunca o da gider; ayrı disk ya da bağlanmış uzak depolama kullan. Geri yüklemek için
   uygulamayı durdur, `veritabani/damga-<tarih>.db` dosyasını `DATA_DIR/damga.db` olarak (varsa eski `-wal` ve `-shm` dosyalarını silerek),
   `fotograflar/` içeriğini `DATA_DIR/photos/` içine, `push-key.json` dosyasını `DATA_DIR` içine kopyala.
-- **Sahte hesap:** Bir adresten saatte en çok 20 hesap açılır. E-posta ayarlıysa adres doğrulanır; bir gün içinde
+- **Sahte hesap:** Bir adresten saatte en çok 20 hesap açılır. Giriş kullanıcı adı ve şifreyledir; e-posta sonradan bağlanır,
+  bağlanmadan paylaşım ve yorum yapılamaz. E-posta ayarlıysa adres doğrulanır; bir gün içinde
   doğrulamayan paylaşım ve yorum yapamaz. Uygulama tek bir vekil sunucunun arkasında olmalı ve vekil `X-Forwarded-For`
   başlığına ziyaretçinin adresini eklemelidir; önüne ikinci bir katman (ör. Cloudflare) koyarsan `server.js` içindeki `ipOf`'u uyarla.
 - `PUBLIC_URL` WhatsApp gibi uygulamalardaki bağlantı önizlemesi için de kullanılır.
@@ -88,13 +89,23 @@ servisin yanıtı, yuvarlanmış noktayla ve kime ait olduğu yazılmadan 90 gü
 - **Anlık bildirim:** Ek hesap gerekmez, yalnızca https ister. Anahtar ilk açılışta `DATA_DIR/push-key.json` olarak
   üretilir; yedekle, silinirse herkesin yeniden izin vermesi gerekir. iPhone'da uygulama ana ekrana eklenmiş olmalıdır.
 
-## Şikâyetler
+## Resmi hesap ve yönetim paneli
 
-Kendini yönetici yap, sonra telefondan Ayarlar > Şikâyetler'i kullan:
+Sunucuyu kurunca resmi hesabı bir kez aç:
 
-    node moderate.js yonetici <kullanıcı adı>        # geri almak için: yonetici-kaldir
+    node moderate.js resmi                  # @damga; başka ad için: resmi <kullanıcı adı>
 
-Komut satırından:
+Komut geçici bir şifre yazar ve bir daha göstermez. O şifreyle giriş yap; şifreni değiştirip e-postanı bağlayınca
+Ayarlar > Yönetim paneli açılır. Şifre unutulursa `node moderate.js sifre damga` yenisini üretir ve bütün oturumları kapatır.
+
+- **Bölümler:** Özet, Şikâyetler, Üyeler, Damgalar, Duyuru, Kayıt. Adresler `admin.js` içindedir.
+- **Resmi hesap** onay işaretlidir; adı değişmez, silinmez. Yönetici ekleyip çıkarmak ve duyuru göndermek yalnızca ona açıktır.
+  Diğer yöneticiler şikâyetlere bakar, üyeleri uyarır, askıya alır, siler. Yöneticiler birbirine işlem yapamaz.
+- **Şifre yeniden sorulur:** hesap silerken, yönetici belirlerken, duyuru gönderirken.
+- **Görülemeyenler:** E-postalar gizlenmiş gösterilir, gizli hesapların damgaları şikâyet edilmedikçe listelenmez.
+- Her işlem kayda geçer, kayıtlar bir yıl saklanır. `damga`, `destek`, `admin` gibi adlar kimseye verilmez (`RESERVED`).
+
+Şikâyetler komut satırından da sonuçlandırılabilir:
 
     node moderate.js            # bekleyenleri listeler
     node moderate.js uyar 3     # içerik kalır, sahibine uyarı gider
