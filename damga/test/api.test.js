@@ -992,3 +992,65 @@ test('takipçi listesinde ad aranır', async (t) => {
   assert.deepEqual((await ayse('GET', '/api/users/ayse/followers?q=EC')).body.map((u) => u.username), ['ece']);
   assert.equal((await ayse('GET', '/api/users/ayse/followers')).body.length, 2);
 });
+
+test('yanlış yer ilk gün içinde düzeltilir, konum saklanmaz', async (t) => {
+  const client = await start(t); const [ayse, can] = [await signup(client, 'ayse'), await signup(client, 'can')];
+  const { body: post } = await ayse('POST', '/api/posts', base); assert.equal(post.fixable, true);
+  assert.equal((await can('GET', `/api/posts/${post.id}`)).body.fixable, undefined);
+  assert.equal((await can('GET', `/api/posts/${post.id}/place`)).status, 404);
+  assert.equal((await can('PUT', `/api/posts/${post.id}/place`, { placeKey: 'area' })).status, 404);
+  const { body: found } = await ayse('GET', `/api/posts/${post.id}/place`);
+  assert.equal(found.current, 'landmark:kiz-kulesi'); assert.ok(found.candidates.length > 1);
+  const other = found.candidates.find((c) => c.key !== found.current);
+  assert.equal((await ayse('PUT', `/api/posts/${post.id}/place`, { placeKey: 'landmark:goreme' })).status, 422);
+  await ayse('PUT', '/api/wishes', { key: other.key });
+  const { body: fixed } = await ayse('PUT', `/api/posts/${post.id}/place`, { placeKey: other.key });
+  assert.deepEqual([fixed.place.name, fixed.edited], [other.name, true]);
+  assert.equal((await ayse('GET', '/api/wishes')).body.length, 0);
+  assert.equal((await ayse('PUT', `/api/posts/${post.id}/place`, { placeKey: 'custom', placeName: 'Çay bahçesi' })).body.place.name, 'Çay bahçesi');
+  const db = new DatabaseSync(path.join(start.dataDir, 'damga.db'));
+  assert.ok(JSON.parse(db.prepare('SELECT found FROM place_options').get().found).candidates.every((c) => c.distance === null && c.lat === undefined));
+  start.server.release(Date.now() + 25 * 36e5);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM place_options').get().n, 0); db.close();
+  assert.equal((await ayse('PUT', `/api/posts/${post.id}/place`, { placeKey: 'landmark:kiz-kulesi' })).status, 404);
+});
+
+test('damga yalnızca görebilen tanıdığa, bir kez gönderilir', async (t) => {
+  const client = await start(t); const [ayse, can, ece, ali] = [await signup(client, 'ayse'), await signup(client, 'can'), await signup(client, 'ece'), await signup(client, 'ali')];
+  const { body: post } = await ayse('POST', '/api/posts', base);
+  await can('PUT', '/api/users/ece/follow'); await ali('PUT', '/api/users/can/follow');
+  const list = async () => (await can('GET', `/api/posts/${post.id}/send`)).body.map((u) => [u.username, u.sent]);
+  assert.deepEqual(await list(), [['ece', false], ['ali', false]]);
+  const send = async (to) => (await can('PUT', `/api/posts/${post.id}/send`, { to })).status;
+  assert.equal(await send('ece'), 200); assert.equal(await send('ece'), 200); assert.equal(await send('ayse'), 404); assert.equal(await send('yok'), 404);
+  assert.deepEqual(await list(), [['ece', true], ['ali', false]]);
+  const got = async () => (await ece('GET', '/api/notifications')).body.filter((n) => n.kind === 'send');
+  const [n, ...more] = await got(); assert.equal(more.length, 0); assert.deepEqual([n.user.username, n.place, n.postId], ['can', 'Kız Kulesi', post.id]);
+  // Hesap gizlenince ne yeni biri seçilebilir ne de eski bildirim görünür.
+  await can('PUT', '/api/users/ayse/follow'); await ayse('PATCH', '/api/me', { private: true });
+  assert.deepEqual(await list(), []); assert.equal(await send('ali'), 404); assert.deepEqual(await got(), []);
+  assert.equal((await ece('GET', '/api/notifications/count')).body.count, 1); // yalnızca takip bildirimi
+  const { body: later } = await can('POST', '/api/posts', { ...base, delay: 60 });
+  assert.equal((await can('GET', `/api/posts/${later.id}/send`)).status, 409);
+});
+
+test('mekan bilgisindeki yanlışlık bildirilir', async (t) => {
+  const client = await start(t); const [can, sef] = [await signup(client, 'can'), await signup(client, 'sef')];
+  const db = new DatabaseSync(path.join(start.dataDir, 'damga.db')); db.exec("UPDATE users SET admin = 1 WHERE username = 'sef'"); db.close();
+  const tell = async (b) => (await can('POST', '/api/problems', { place: 'landmark:kiz-kulesi', ...b })).status;
+  assert.equal(await tell({ issue: 'baska' }), 400); assert.equal(await tell({ issue: 'diger' }), 400); assert.equal(await tell({ issue: 'ad', place: 'landmark:yok' }), 404);
+  assert.equal(await tell({ issue: 'konum', body: 'Biraz güneyde' }), 200);
+  const [p] = (await sef('GET', '/api/admin/problems')).body;
+  assert.deepEqual([p.body, p.place], ['Haritadaki yeri yanlış. Biraz güneyde', { id: 'landmark:kiz-kulesi', name: 'Kız Kulesi' }]);
+});
+
+test('profildeki damgalar yıla göre süzülür', async (t) => {
+  const client = await start(t); const ayse = await signup(client, 'ayse');
+  const ids = []; for (let i = 0; i < 2; i++) ids.push((await ayse('POST', '/api/posts', base)).body.id);
+  // UTC'de 2024 biterken İstanbul'da 2025 başlamıştır.
+  const db = new DatabaseSync(path.join(start.dataDir, 'damga.db')); db.prepare('UPDATE posts SET taken_at = ? WHERE id = ?').run(Date.UTC(2024, 11, 31, 22), ids[0]); db.close();
+  const year = new Date().getFullYear();
+  assert.deepEqual((await ayse('GET', '/api/users/ayse')).body.years, [year, 2025]);
+  assert.deepEqual((await ayse('GET', '/api/posts?user=ayse&year=2025')).body.posts.map((p) => p.id), [ids[0]]);
+  assert.equal((await ayse('GET', '/api/posts?user=ayse&year=2024')).body.posts.length, 0);
+});

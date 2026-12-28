@@ -4,7 +4,7 @@ const who = OWNER.name || '[işletenin adı ya da unvanı]';
 const mail = OWNER.email || '[iletişim e-postası]';
 const address = OWNER.address || '[açık adres]';
 export const draft = !(OWNER.name && OWNER.address && OWNER.email);
-export const UPDATED = '27 Aralık 2026';
+export const UPDATED = '28 Aralık 2026';
 
 /** tür: [başlık, bölümler ([başlık, paragraf ya da maddeler]), kısa özet] */
 export const LEGAL = {
@@ -13,8 +13,8 @@ export const LEGAL = {
     ['Hangi verileri işliyoruz?', [
       'Hesap: kullanıcı adı, hesabına bağladığın e-posta, şifrenin geri çevrilemeyen özeti; istersen ad, profil fotoğrafı ve hakkında yazısı.',
       'Paylaşımlar: fotoğraf, açıklama, mekanın adı ve bulunduğu yer, çekim tarihi ve saati, birlikte gittiğin kişiler; mekanlara verdiğin puan ve ipuçları.',
-      'Etkileşimler: takip, beğeni, yorum, kaydetme, gidilecekler listesi, takip istekleri, sessize alma, engelleme ve şikâyetler (yazdığın açıklamayla birlikte); bize bildirdiğin sorunlar ve o an kullandığın tarayıcı ile ekran bilgisi; hesabına verilen uyarı ve askı kayıtları; yöneticilerin hesabın hakkında yaptığı işlemler.',
-      'Konum: fotoğraf çekerken, yalnızca mekanı bulmak için. Koordinatların hesabınla birlikte kaydedilmez; paylaştığın mekanın adı kaydedilir. “Yakınımda” özelliği konumunu yalnızca telefonunda kullanır.',
+      'Etkileşimler: takip, beğeni, yorum, kaydetme, gidilecekler listesi, takip istekleri, sessize alma, engelleme ve şikâyetler (yazdığın açıklamayla birlikte); arkadaşlarına gönderdiğin damgalar; bize bildirdiğin sorunlar, yer yanlışlıkları ve o an kullandığın tarayıcı ile ekran bilgisi; hesabına verilen uyarı ve askı kayıtları; yöneticilerin hesabın hakkında yaptığı işlemler.',
+      'Konum: fotoğraf çekerken, yalnızca mekanı bulmak için. Koordinatların hesabınla birlikte kaydedilmez; paylaştığın mekanın adı kaydedilir. Yeri yanlış seçtiysen düzeltebilesin diye, o anda yakınında bulunan yerlerin adları (uzaklıkları olmadan) 24 saat saklanır, sonra silinir. “Yakınımda” özelliği konumunu yalnızca telefonunda kullanır.',
       'Teknik veriler: oturum çerezi, bildirimlere izin verirsen cihazının bildirim adresi, kötüye kullanımı önlemek için kısa süre bellekte tutulan IP adresi.',
     ]],
     ['Neden ve hangi sebebe dayanarak?', [

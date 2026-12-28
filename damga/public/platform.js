@@ -29,12 +29,12 @@ export async function currentUser() {
 /** İnternetsiz açılış ve bildirimler için. */
 export const install = () => { navigator.serviceWorker?.register('/sw.js').catch(() => {}); };
 
-const GEO_ERRORS = { 1: 'Konum izni kapalı. Tarayıcı ayarlarından bu site için konumu aç.', 2: 'Konumun bulunamadı. Açık bir alanda tekrar dene.', 3: 'Konum bulmak uzun sürdü. Tekrar dene.' };
+const GEO_ERRORS = { 1: 'Konum izni kapalı, yerin bulunamadı.', 2: 'Konumun bulunamadı. Açık bir alanda tekrar dene.', 3: 'Konum bulmak uzun sürdü. Tekrar dene.' };
 export const locate = () => new Promise((ok, no) => {
   if (!navigator.geolocation) { no(new Error('Bu cihaz konum paylaşamıyor.')); return; }
   navigator.geolocation.getCurrentPosition(
     ({ coords: c }) => ok({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }),
-    (e) => no(new Error(GEO_ERRORS[e.code])), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    (e) => no(Object.assign(new Error(GEO_ERRORS[e.code]), { denied: e.code === 1 })), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 });
 
 /** Yalnızca deneme sürümünde: elle konum seçici. */

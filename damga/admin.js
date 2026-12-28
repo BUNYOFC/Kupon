@@ -107,8 +107,8 @@ export function adminRoutes({ db, q, fail, text, limit, checkPassword, announce,
     }],
     ['GET', '/api/admin/problems', ({ me }) => {
       boss(me);
-      return q('SELECT p.id, p.body, p.device, p.created_at AS createdAt, u.username, u.name, u.avatar, u.official FROM problems p JOIN users u ON u.id = p.user_id ORDER BY p.id LIMIT 100').all()
-        .map((p) => ({ id: p.id, body: p.body, device: p.device, createdAt: p.createdAt, user: shapeUser(p) }));
+      return q('SELECT p.id, p.body, p.device, p.created_at AS createdAt, p.place_key AS placeKey, p.place_name AS placeName, pl.id AS placeId, u.username, u.name, u.avatar, u.official FROM problems p JOIN users u ON u.id = p.user_id LEFT JOIN places pl ON pl.key = p.place_key ORDER BY p.id LIMIT 100').all()
+        .map((p) => ({ id: p.id, body: p.body, device: p.device, createdAt: p.createdAt, place: p.placeKey && { id: p.placeId ?? p.placeKey, name: p.placeName }, user: shapeUser(p) }));
     }],
     // Kapatılan bildirim silinir; yanıt yazıldıysa kişinin Bildirimler sayfasına düşer.
     ['POST', '/api/admin/problems/:id', ({ me, params, body }) => {

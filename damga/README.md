@@ -60,7 +60,10 @@ servisin yanıtı, yuvarlanmış noktayla ve kime ait olduğu yazılmadan 90 gü
 - **Karşılama:** Yeni hesap `/hosgeldin` adımlarından geçer: fotoğraf, takip, bildirim izni, ilk damga. Hepsi geçilebilir.
 - **Yanıtlar** tek düzeydir; bir yanıta verilen yanıt aynı zincire eklenir.
 - **Birlikte gidilenler:** Yalnızca takipleşilen kişiler eklenir (en fazla 10); etiketlenen kendini çıkarabilir.
-- **Düzenleme:** Yalnızca açıklama, kişiler ve saatin gizlenmesi değişir. Fotoğraf, mekan ve tarih değişmez.
+- **Düzenleme:** Açıklama, kişiler ve saatin gizlenmesi her zaman değişir. Mekan ilk 24 saat içinde, basıldığı an yakında bulunan yerlerden biriyle değiştirilebilir (`place_options`; uzaklık yazılmaz, süresi dolunca silinir). Fotoğraf ve tarih değişmez.
+- **Damga gönderme:** Paylaş menüsünden, takipleşilen ve o damgayı görebilen kişilere. Yazışma yoktur; damga karşıdakinin Bildirimler sayfasına düşer.
+- **Yer yanlışlığı:** Mekan sayfasının altından bildirilir, Yönetim > Sorunlar'da görünür. Bilinen yerlerin bilgisi `landmarks.js`, `known.js` ve `world.js` içinde elle düzeltilir.
+- **Ana ekrana ekleme ve izinler:** Adımlar `app.js` içindeki `GUIDES`'dadır; Apple ve Google'ın Türkçe yardım sayfalarına göre yazıldı, menü adları değişirse güncelle.
 - **Gizli hesap:** Damgaları yalnızca onaylanan takipçiler (ve o damgaya eklenen kişiler) görür. Görünürlük kuralı `server.js` içindeki `seen`'dir; damga okuyan her sorgu onu kullanmalıdır.
 - **Geciktirme ve saat gizleme:** Damga 1 saat, 3 saat ya da 1 gün sonra yayınlanabilir. "Oradan ayrılınca" yayınlamak mümkün değildir: web uygulaması kapalıyken konumu izleyemez.
 - **İnternetsiz:** `sw.js` uygulama dosyalarını saklar, `outbox.js` damgaları telefonda bekletir; bağlantı gelince **uygulama açıkken** gönderilir. `public/` içine yeni dosya eklersen `sw.js` içindeki `SHELL` listesine de ekle; testler eksiği yakalar.

@@ -17,6 +17,15 @@ let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch { /* kayıt okunamadı */ }
 if (!D?.posts) D = seed(landmarks);
 const troubles = () => (D.problems ??= [{ id: 1, user: 'mert34', body: 'Haritada yakınlaştırınca bazen adlar geç geliyor.', device: 'Örnek telefon, 390 × 844', createdAt: Date.now() - 9 * 36e5 }]);
+/** Arkadaştan gelen örnek damga: bir kez, hazır paylaşımlardan biri */
+function gift() {
+  if (D.gift) return;
+  const p = D.posts.find((x) => x.place === 'landmark:kiz-kulesi' && x.user !== D.me); D.gift = true;
+  if (p && D.users.zeynepyolda) { D.notes.unshift({ id: ++D.next, kind: 'send', user: 'zeynepyolda', createdAt: Date.now(), postId: p.id, photo: p.photo, place: D.places[p.place].name }); save(); }
+}
+const DAY = 864e5;
+const fixable = (p) => p.user === D.me && p.fix?.until > Date.now();
+const ISSUES = { ad: 'Adı yanlış', konum: 'Haritadaki yeri yanlış', kapali: 'Artık yok ya da kapanmış', diger: 'Başka bir yanlışlık' };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* yer doldu: bellekte sürer */ } };
 
 const all = [...landmarks, ...known, ...world];
@@ -47,7 +56,7 @@ const visible = () => {
 };
 const findPost = (id) => visible().find((p) => p.id === id) ?? fail('Bu damga bulunamadı.');
 const commentsOf = (id) => D.comments.filter((c) => c.post === id && !blocked(c.user));
-const shape = (p) => ({ id: p.id, photo: p.photo, thumb: p.thumb ?? p.photo, photos: [p.photo, ...(p.more ?? [])], note: p.note, takenAt: p.hideTime ? dayOnly(p) : p.takenAt, tz: p.tz, hideTime: !!p.hideTime, waitsUntil: p.waitsUntil ?? null, held: false, credit: p.credit, user: { ...user(p.user), following: follows(D.me, p.user), muted: D.muted.includes(p.user), private: !!D.users[p.user].private }, place: { ...D.places[p.place], ...tale(p.place) }, edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
+const shape = (p) => ({ id: p.id, photo: p.photo, thumb: p.thumb ?? p.photo, photos: [p.photo, ...(p.more ?? [])], note: p.note, takenAt: p.hideTime ? dayOnly(p) : p.takenAt, tz: p.tz, hideTime: !!p.hideTime, waitsUntil: p.waitsUntil ?? null, held: false, credit: p.credit, user: { ...user(p.user), following: follows(D.me, p.user), muted: D.muted.includes(p.user), private: !!D.users[p.user].private }, place: { ...D.places[p.place], ...tale(p.place) }, ...(fixable(p) && { fixable: true }), edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
   likes: p.likes, liked: !!p.liked, saved: !!p.saved, comments: commentsOf(p.id).length });
 
 function placeFor(b) {
@@ -93,7 +102,7 @@ const earnedBy = (n) => badgesOf(D.posts.filter((p) => p.user === n).map((p) => 
 function profile(n) {
   const locked = !open(n); const places = placesOf(n); const { stats, badges } = earnedBy(n);
   const shown = locked ? [] : places;
-  return { ...listed(n), createdAt: D.users[n].createdAt, locked, muted: D.muted.includes(n), followsMe: follows(n, D.me), places: shown.slice(0, PAGE), more: shown.length > PAGE,
+  return { ...listed(n), createdAt: D.users[n].createdAt, locked, years: locked ? [] : [...new Set(visible().filter((p) => p.user === n).map((p) => part(p.takenAt, p.tz, { year: 'numeric' })))].sort((a, b) => b - a), muted: D.muted.includes(n), followsMe: follows(n, D.me), places: shown.slice(0, PAGE), more: shown.length > PAGE,
     tours: locked ? [] : completed(visitsOf(n)), provinces: [...new Set(shown.filter((p) => !p.country).map((p) => p.city))], countries: [...new Set(shown.map((p) => p.country).filter(Boolean))], badges: locked ? [] : badges,
     stats: { ...stats, ...(locked && { places: 0, cities: 0, countries: 0 }), followers: D.follows.filter(([, b]) => b === n).length, following: D.follows.filter(([a]) => a === n).length } };
 }
@@ -224,7 +233,7 @@ const ROUTES = {
       D.seen = Date.now() - 36e5;
     }
     const returning = !!D.users[n].welcomed; D.users[n].welcomed = true;
-    D.me = n; return { ...mine(), returning };
+    D.me = n; gift(); return { ...mine(), returning };
   },
   'GET /memories': () => {
     const day = (t) => new Date(t).toLocaleDateString('en-CA');
@@ -260,6 +269,7 @@ const ROUTES = {
   'GET /posts': (_, __, q) => {
     let ps = visible();
     if (q.has('user')) ps = ps.filter((p) => p.user === q.get('user'));
+    if (q.has('year')) ps = ps.filter((p) => part(p.takenAt, p.tz, { year: 'numeric' }) === Number(q.get('year')));
     if (q.has('place')) ps = ps.filter((p) => D.places[p.place].id === Number(q.get('place')));
     if (q.has('feed')) ps = ps.filter((p) => p.user === D.me || (follows(D.me, p.user) && !D.muted.includes(p.user)));
     if (!q.has('user') && !q.has('place') && !q.has('saved')) ps = ps.filter((p) => !D.muted.includes(p.user));
@@ -269,7 +279,7 @@ const ROUTES = {
   'POST /posts': (_, b) => {
     mayWrite();
     if (D.posts.filter((x) => x.user === D.me && x.takenAt > Date.now() - 864e5).length >= 60) fail('Bugünlük damga sınırına ulaştın. Yarın devam edebilirsin.');
-    const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, thumb: b.thumb, more: (b.more ?? []).map((x) => x.photo), note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0, people: b.people, hideTime: !!b.hideTime, waitsUntil: b.delay ? Date.now() + b.delay * 6e4 : null };
+    const p = { id: ++D.next, user: D.me, place: placeFor(b), photo: b.photo, thumb: b.thumb, more: (b.more ?? []).map((x) => x.photo), note: b.note.trim(), takenAt: b.takenAt, tz: b.tz, likes: 0, people: b.people, hideTime: !!b.hideTime, fix: { until: Date.now() + DAY, point: { lat: b.lat, lng: b.lng } }, waitsUntil: b.delay ? Date.now() + b.delay * 6e4 : null };
     if (D.posts.filter((x) => x.user === D.me && x.place === p.place && x.takenAt > Date.now() - 864e5).length >= 5) fail('Aynı yere bir günde en fazla 5 damga basabilirsin.');
     const before = new Set(earnedBy(D.me).badges.filter((x) => x.earned).map((x) => x.id));
     const first = !p.place.startsWith('area:') && !D.posts.some((x) => x.place === p.place);
@@ -292,6 +302,22 @@ const ROUTES = {
     if (b.people) p.people = b.people;
     return shape(p);
   },
+  'GET /posts/:/place': (id) => {
+    const p = findPost(+id); if (!fixable(p)) fail('Yer yalnızca ilk 24 saat içinde düzeltilebilir.');
+    const candidates = near(p.fix.point).map((c) => ({ ...c, distance: null })); return { candidates, area: candidates[0], current: p.place };
+  },
+  'PUT /posts/:/place': (id, b) => {
+    const p = findPost(+id); if (!fixable(p)) fail('Yer yalnızca ilk 24 saat içinde düzeltilebilir.');
+    const next = placeFor({ ...b, ...p.fix.point });
+    if (next !== p.place) { p.place = next; p.edited = true; D.wishes = D.wishes.filter((k) => k !== next); }
+    return shape(p);
+  },
+  'GET /posts/:/send': (id) => {
+    const p = findPost(+id); const sent = D.sent ?? [];
+    return Object.keys(D.users).filter((n) => n !== D.me && n !== p.user && !blocked(n) && (follows(D.me, n) || follows(n, D.me)) && (!D.users[p.user].private || follows(n, p.user) || p.people?.includes(n)))
+      .map((n) => ({ ...listed(n), sent: sent.includes(`${D.me} ${n} ${p.id}`) })).sort((a, b) => b.following - a.following);
+  },
+  'PUT /posts/:/send': (id, b) => { mayWrite(); const k = `${D.me} ${b.to} ${id}`; if (!(D.sent ??= []).includes(k)) D.sent.push(k); return {}; },
   'DELETE /posts/:/with': (id) => { const p = findPost(+id); p.people = p.people.filter((n) => n !== D.me); return shape(p); },
   'DELETE /posts/:': (id) => { D.posts = D.posts.filter((p) => p.id !== +id); D.comments = D.comments.filter((c) => c.post !== +id); return {}; },
   'GET /posts/:/likes': (id) => { // örnek beğenilerin tek tek sahibi yoktur
@@ -355,7 +381,9 @@ const ROUTES = {
     if (old) { old.count++; old.byMe = true; if (!old.reasons.includes(reason)) old.reasons.push(reason); if (note.trim()) old.notes = [...(old.notes ?? []), note.trim()]; } else D.reports.push({ id: ++D.next, kind, target: id, reasons: [reason], notes: note.trim() ? [note.trim()] : [], count: 1, byMe: true, createdAt: Date.now() });
     return {};
   },
-  'POST /problems': (_, b) => { if (b.body.trim().length < 5) fail('Ne olduğunu birkaç kelimeyle yaz.'); troubles().push({ id: ++D.next, user: D.me, body: b.body.trim(), device: b.device ?? '', createdAt: Date.now() }); return {}; },
+  'POST /problems': (_, b) => {
+    if (b.place) { if (b.issue === 'diger' && b.body.trim().length < 3) fail('Neyin yanlış olduğunu birkaç kelimeyle yaz.'); const p = byKey(b.place); troubles().push({ id: ++D.next, user: D.me, body: [ISSUES[b.issue], b.body.trim()].filter(Boolean).join('. '), device: '', place: { id: p.id ?? p.key, name: p.name }, createdAt: Date.now() }); return {}; }
+    if (b.body.trim().length < 5) fail('Ne olduğunu birkaç kelimeyle yaz.'); troubles().push({ id: ++D.next, user: D.me, body: b.body.trim(), device: b.device ?? '', createdAt: Date.now() }); return {}; },
   'GET /landmarks': (_, __, q) => {
     const dull = (l) => ['ucak', 'tren', 'stadyum', 'baraj'].includes(l.mark);
     const list = all.filter((l) => !l.country && l.city === q.get('city')).sort((a, b) => dull(a) - dull(b));
@@ -398,7 +426,7 @@ const ROUTES = {
   'DELETE /wishes': (_, b) => { D.wishes = D.wishes.filter((k) => k !== b.key); return {}; },
   'GET /places/:': (id) => {
     const p = placeStats({}).find((x) => x.id === +id);
-    if (!p) return { ...Object.values(D.places).find((x) => x.id === +id), posts: 0, visitors: 0, rating: { count: 0 } };
+    if (!p) { const [key, old] = Object.entries(D.places).find(([, x]) => x.id === +id) ?? fail('Bu mekan bulunamadı.'); return { ...old, ...tale(key), key, wished: D.wishes.includes(key), posts: 0, visitors: 0, rating: { count: 0 } }; }
     const f = D.posts.filter((x) => D.places[x.place].id === +id).reduce((a, b) => (b.takenAt < a.takenAt ? b : a));
     return { ...p, first: p.kind === 'area' || blocked(f.user) || !open(f.user) ? null : { user: user(f.user), at: f.takenAt, tz: f.tz } };
   },
@@ -420,7 +448,7 @@ export async function api(method, url, body = {}) {
 export const push = { state: async () => 'demo', enable: async () => {}, disable: async () => {} };
 export const remember = () => {};
 export const install = () => {};
-export const currentUser = async () => (D.me ? mine() : null);
+export const currentUser = async () => { if (D.me) gift(); return D.me ? mine() : null; };
 
 let spot = 'landmark:kiz-kulesi';
 export const locate = async () => {
