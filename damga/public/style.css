@@ -47,9 +47,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: i
 .name, .mention { font-weight: 650; }
 .mention { color: var(--accent); }
 .note { overflow-wrap: anywhere; white-space: pre-wrap; }
-.btn { min-height: 50px; padding: 0 22px; border-radius: 25px; background: var(--ink); color: var(--bg); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; text-align: center; transition: scale .12s; }
+.btn { min-height: 50px; padding: 0 22px; border-radius: 25px; background: var(--accent); color: var(--on-accent); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; text-align: center; transition: scale .12s; }
 .btn:active, .pill:active, #tabs a:active { scale: .95; }
-.btn.red { background: var(--accent); color: var(--on-accent); }
 .btn.alt { background: var(--fill); color: var(--ink); }
 .btn.small { min-height: 40px; padding: 0 18px; font-size: .925rem; flex: none; }
 .btn.wide, .pad > .btn { width: 100%; }
@@ -204,7 +203,7 @@ h3 { margin: 0; font-size: 1.05rem; } .big { font-size: 1.7rem; letter-spacing: 
 .il { padding: 0 16px 14px; display: grid; gap: 12px; } .il .big { margin: 0; }
 .ilmarks, .togo { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; } .ilmarks li { flex: 0 0 116px; } .ilmarks .mark { width: 100%; display: block; }
 .togo li { flex: 0 0 132px; } .togo button { width: 100%; height: 100%; padding: 12px; border-radius: 18px; background: var(--fill); display: flex; flex-direction: column; gap: 2px; font-size: .9rem; line-height: 1.25; } .togo b { overflow-wrap: anywhere; }
-.chipmark { width: 42px; height: 42px; margin-bottom: 6px; border: 2px solid; border-radius: 50%; display: grid; place-items: center; } .chipmark .i { width: 24px; height: 24px; }
+.chipmark { width: 42px; height: 42px; margin-bottom: 6px; border-radius: 14px; background: color-mix(in srgb, currentColor 13%, var(--card)); display: grid; place-items: center; } .chipmark .i { width: 24px; height: 24px; }
 .recap-banner { display: block; margin: 4px 12px 12px; padding: 18px; border-radius: var(--round); background: var(--solid); color: #fff; } .recap-banner b { display: block; font-size: 1.5rem; font-weight: 850; letter-spacing: -.035em; line-height: 1.15; }
 .recap { height: 100dvh; margin-bottom: calc(-24px - var(--tabs)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #000; color: #fff; }
 .recap > header { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 16px; } .dots { flex: 1; display: flex; gap: 5px; } .dots i { flex: 1; height: 3px; border-radius: 2px; background: #ffffff55; } .dots .on { background: #fff; }
@@ -313,11 +312,11 @@ legend { font-weight: 650; padding: 0; margin-bottom: 8px; }
 .btn.grow { flex: 1; }
 .folded .choice:not(:has(:checked)) { display: none; } .other { color: var(--accent); margin-right: 14px; }
 .filters { display: flex; gap: 8px; overflow-x: auto; padding: 2px 16px 12px; scrollbar-width: none; } .filters > * { flex: none; min-height: 40px !important; border-radius: 20px !important; padding: 0 16px !important; background: var(--card); font-weight: 650; font-size: .9rem; } .filters select { width: auto; max-width: 150px; font-size: 16px; } .filters [aria-pressed=true], .filters .chosen { background: var(--ink); color: var(--bg); }
-.chipmark { flex: none; } .list .chipmark { width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; background: var(--fill); } .searchbox ~ *, .btn .i { flex: none; } .btn .i { width: 19px; height: 19px; margin-right: 8px; } .btn.chosen { color: var(--accent); }
+.chipmark { flex: none; } .list .chipmark { width: 50px; height: 50px; } .searchbox ~ *, .btn .i { flex: none; } .btn .i { width: 19px; height: 19px; margin-right: 8px; } .btn.chosen { color: var(--accent); }
 .tight { gap: 8px; } .cover { display: block; } .blankplace { padding: 26px 18px; display: grid; justify-items: center; text-align: center; gap: 4px; } .blankplace .mark { width: 170px; margin-bottom: 14px; opacity: .55; }
 .pinmap { padding: 12px; } .pinmap svg { display: block; width: 100%; height: auto; } .pinmap svg > path { fill: light-dark(#dfe2e9, #3b404b); stroke: var(--card); } .pinmap svg > .trail { fill: none; stroke: var(--accent); stroke-width: 4; stroke-dasharray: 9 9; stroke-linejoin: round; } .pinmap circle { fill: var(--card); stroke: var(--accent); stroke-width: 5; } .pinmap .on circle { fill: var(--accent); } .pinmap text { font-size: 20px; font-weight: 800; fill: var(--ink); } .pinmap .on text { fill: var(--on-accent); }
 .sections .pinmap, .sections .list.card { margin-inline: 0; } .sections section > p { padding: 0 4px; } .sections .grid { padding: 0; }
-.tally { display: grid; gap: 8px; } .stops button { display: flex; align-items: center; gap: 12px; } .stops .chipmark { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--card); }
+.tally { display: grid; gap: 8px; } .stops button { display: flex; align-items: center; gap: 12px; } .stops .chipmark { width: 46px; height: 46px; margin: 0; display: grid; }
 .secret { position: relative; display: block; } .secret input { padding-right: 54px !important; } .eye { position: absolute; right: 4px; top: 3px; width: 44px; height: 44px; display: grid; place-items: center; color: var(--soft); } .eye[aria-pressed=true] { color: var(--accent); }
 .guest { padding: 14px 18px 12px; } .case { margin: 0; padding: 16px; display: grid; gap: 12px; } .case img { width: 96px; border-radius: 12px; } .plainlink.small { font-size: .875rem; }
 .notes .grow { overflow-wrap: break-word; } .notes .btn { padding: 0 14px; } .tabname { display: none; } input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; width: 18px; height: 18px; background: var(--soft); -webkit-mask: linear-gradient(45deg, #0000 45%, #000 45% 55%, #0000 55%), linear-gradient(-45deg, #0000 45%, #000 45% 55%, #0000 55%); cursor: pointer; }
@@ -343,15 +342,14 @@ legend { font-weight: 650; padding: 0; margin-bottom: 8px; }
 .maplinks { padding: 12px 14px 14px; gap: 8px; } .maplinks .btn { gap: 9px; min-height: 48px; } .maplinks .btn .i { margin: 0; }
 /* Büyük harita */
 .bigmap { position: relative; margin: 0 12px; border-radius: 28px; overflow: hidden; background: light-dark(#d3e3ec, #131a22); height: min(58dvh, 560px); } .bigmap:has(.close) { background: light-dark(#f3f1ea, #1d2128); } .bigmap .close .land { opacity: 0; } .land { transition: opacity .2s; }
-.scale { position: absolute; left: 50%; top: 12px; translate: -50%; font-size: .75rem; font-weight: 700; text-align: center; pointer-events: none; } .scale i { display: block; height: 5px; border: 1.5px solid var(--ink); border-top: 0; margin-top: 2px; }
+.scale { position: absolute; left: 14px; top: 12px; padding: 3px 10px 7px; border-radius: 12px; background: var(--card); font-size: .75rem; font-weight: 700; text-align: center; pointer-events: none; } .scale i { display: block; height: 5px; border: 1.5px solid var(--ink); border-top: 0; margin-top: 2px; }
 .bigmap > svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .land path { fill: light-dark(#eceae4, #262b33); stroke: light-dark(#c4c3bd, #444b57); stroke-width: 1; vector-effect: non-scaling-stroke; } .land .il { fill: light-dark(#fbfaf6, #323843); } .land .on { fill: light-dark(color-mix(in oklab, var(--solid) 17%, #fff), color-mix(in oklab, var(--solid) 42%, #1c2027)); }
 .names text { font-size: 11.5px; font-weight: 650; fill: light-dark(#565c67, #b3bac6); paint-order: stroke; stroke: light-dark(rgb(255 255 255 / .8), rgb(20 24 30 / .8)); stroke-width: 3px; }
 .pin circle { fill: var(--card); stroke: currentColor; stroke-width: 2; } .pin path { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; } .pin.many { color: var(--ink); } .pin.many circle { stroke-width: 1.5; } .pin .title { font-size: 11.5px; font-weight: 650; fill: var(--ink) !important; paint-order: stroke; stroke: light-dark(#fff, #1d2128); stroke-width: 3px; }
 .pin text { font-size: 12.5px; font-weight: 750; fill: currentColor; font-variant-numeric: tabular-nums; }
 .pin.been { color: var(--accent); } .pin.been circle { fill: var(--solid); stroke: var(--card); } .pin.been path { stroke: #fff; } .pin.been text { fill: #fff; } .pin.wished circle { stroke: var(--accent); stroke-width: 3.5; } .here { fill: #1677ff; stroke: #fff; stroke-width: 3; }
-.maptools { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 8px; } .mapbtn { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--card); box-shadow: 0 2px 8px rgb(0 0 0 / .2); } .mapbtn .i { width: 22px; height: 22px; }
-.mapviews { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; padding: 4px; border-radius: 20px; background: var(--card); box-shadow: 0 2px 8px rgb(0 0 0 / .2); } .mapviews button { min-height: 36px; padding: 0 12px; font-size: .875rem; font-weight: 700; }
+.mapbtn { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--card); box-shadow: 0 2px 8px rgb(0 0 0 / .2); } .mapbtn .i { width: 22px; height: 22px; }
 /* Mekan yorumları */
 .stars { display: inline-flex; color: var(--soft); } .stars .i { width: 17px; height: 17px; } .stars .on { color: var(--accent); } .stars .on .i, .rate label:has(~ label :checked) .i, .rate label:has(:checked) .i { fill: currentColor; }
 .score b { font-size: 2.3rem; font-weight: 850; letter-spacing: -.04em; line-height: 1; } .score .grow { display: grid; } .tips { display: grid; gap: 10px; } .tips li { padding: 12px 16px; border-radius: 20px; background: var(--card); display: grid; gap: 4px; } .tips .under { align-items: center; }
@@ -407,7 +405,7 @@ html { overscroll-behavior-y: contain; } main.settle { transition: translate .22
 .badge.kizil { background: light-dark(#d0193f, #ff6480); } .badge.kizil .i { fill: currentColor; } .badge.cam { background: var(--cam); } .badge.mor { background: var(--mor); }
 .thumb { flex: none; } .thumb img { display: block; width: 48px; height: 60px; border-radius: 12px; object-fit: cover; background: var(--fill); }
 /* Keşfet */
-.explore .list li { padding: 0; } .explore .list li > a.row, .explore .list li.row { padding: 10px 14px; } .explore .list li.row > a.row { padding: 0; } .explore .list li + li { border-top: 1px solid var(--line); } .explore .list .chipmark { border: 0; background: color-mix(in srgb, currentColor 13%, var(--card)); }
+.rows li { padding: 0; } .rows li > a.row, .rows li.row { padding: 10px 14px; } .rows li.row > a.row { padding: 0; } .rows li + li { border-top: 1px solid var(--line); } 
 .explore .head { padding: 6px 16px 8px; min-height: 44px; } .cancel { flex: none; min-height: 44px; padding: 0 10px 0 2px; font-weight: 700; color: var(--accent); }
 .terms { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 16px; } .terms .pill { max-width: 100%; background: var(--card); font-weight: 600; } .terms .i { color: var(--soft); width: 19px; height: 19px; flex: none; }
 .filters button:has(.i) { display: inline-flex; align-items: center; gap: 7px; padding-left: 12px !important; } .filters .i { width: 20px; height: 20px; }
@@ -415,4 +413,29 @@ html { overscroll-behavior-y: contain; } main.settle { transition: translate .22
 .kinds .round { width: 62px; height: 62px; border-radius: 22px; display: grid; place-items: center; background: color-mix(in srgb, currentColor 14%, var(--card)); transition: scale .12s; } .kinds button:active .round { scale: .94; } .kinds .i { width: 30px; height: 30px; stroke-width: 1.6; } .kinds button > :last-child { color: var(--ink); }
 .covers.top li { flex-basis: 172px; } .covers.top li:first-child { flex-basis: 256px; } .covers.top img { height: 236px; aspect-ratio: auto; } .covers .rank { position: absolute; top: 12px; left: 14px; z-index: 1; font-style: normal; font-size: 2.5rem; font-weight: 900; line-height: .85; letter-spacing: -.05em; text-shadow: 0 1px 10px rgb(0 0 0 / .5); }
 .atlas .map { padding: 14px 16px 0; } .atlas .map path { fill: var(--fill); } .atlas .map .on { fill: var(--accent); cursor: default; }
+/* Gönderme düğmesi; uzun formda ekranın altında durur */
+.submit { display: grid; gap: 10px; } .submit > .btn { width: 100%; } .error { scroll-margin-bottom: 96px; }
+.compose .submit { position: sticky; bottom: 0; z-index: 3; margin: 0 -16px -32px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 14px); }
+.pickwhen { flex-wrap: wrap; padding-block: 12px 14px; } .pickwhen .grow { flex: 1 1 0; } .capture .pickwhen select { flex: 1 0 100%; background: var(--fill); min-height: 46px; }
+/* Mesaj ve geri alma düğmesi */
+#toast { top: auto; border: 0; box-sizing: border-box; box-shadow: 0 6px 22px rgb(0 0 0 / .2); } #toast.act { display: flex; align-items: center; gap: 6px; padding-block: 4px; padding-right: 6px; } #toast.act.on { pointer-events: auto; } #toast button { flex: none; min-height: 44px; padding: 0 14px; font-weight: 800; color: light-dark(#ff8ba0, #c0103a); }
+dialog[open] #toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
+/* Alttan açılan pencerenin başlığı ve tutma çizgisi */
+.sheet header { position: sticky; top: 0; z-index: 3; margin-inline: -16px; padding: 8px 16px 0; background: var(--card); }
+@media (max-width: 639px) { .sheet header::before { content: ""; position: absolute; left: 50%; top: 7px; translate: -50%; width: 38px; height: 4px; border-radius: 2px; background: var(--line); } }
+.menu button { display: flex; align-items: center; gap: 14px; } .menu button:first-child { border-top: 0; } .menu .i { width: 22px; height: 22px; color: var(--soft); } .menu .danger .i { color: inherit; }
+/* Uzun açıklama ve kalan harf */
+.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .unfold { min-height: 32px; font-weight: 650; }
+.left { font-size: .8125rem; font-weight: 600; color: var(--soft); font-variant-numeric: tabular-nums; } .left.full { color: var(--accent); } .stack > .left { margin-top: -8px; } .field > .left { justify-self: end; }
+.under { align-items: center; gap: 6px; } .under > button:not(.iconbtn), .under > span { min-height: 36px; display: inline-grid; align-items: center; padding-right: 8px; } .under .iconbtn { width: 40px; height: 36px; } .under .i { width: 20px; height: 20px; }
+.tips .under .iconbtn { margin-left: auto; margin-right: -8px; }
+.likers, .talk { min-height: 36px; } .topbar .swap { animation: swap .18s ease-out; } @keyframes swap { from { opacity: 0; translate: 0 8px; } }
+/* Mekan bilgileri, rozetler, hatırlatma, harita düğmeleri */
+.facts3 { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 10px 6px; border-radius: var(--round); background: var(--card); } .facts3 > * + * { border-left: 1px solid var(--line); } .facts3 b { display: flex; justify-content: center; align-items: center; gap: 4px; } .facts3 .i { width: 17px; height: 17px; fill: var(--accent); color: var(--accent); } .washere { margin-top: 10px; }
+.badges { grid-template-columns: repeat(3, 1fr); } .badges li { padding: 14px 6px 12px; font-size: .75rem; line-height: 1.25; } .badges b { font-size: .84rem; line-height: 1.2; } .badges .bar { width: 52px; } .badges .medal { width: 50px; height: 50px; } .badges .medal .i { width: 24px; height: 24px; }
+.fillin { margin: 10px 12px 0; padding: 6px 2px 6px 14px; font-weight: 500; } .fillin b { font-size: .98rem; font-weight: 700; } .fillin > a > .i { width: 24px; height: 24px; } .fillin .iconbtn .i { width: 18px; height: 18px; color: var(--soft); }
+.group .choice { border: 0; border-radius: 0; padding: 10px 14px 10px 18px; font-weight: 600; } .group .choice + .choice { border-top: 1px solid var(--line); } .group .choice small { font-weight: 400; } .group .choice .grow { flex: 1; min-width: 0; }
+.mapbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px 4px; } .mapbar button:not(.mapbtn) { min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--card); font-weight: 650; font-size: .9rem; } .mapbar .mapbtn { box-shadow: none; }
+.rows.group li > * { font-weight: inherit; } .rows .none { padding: 14px !important; } .rows .line { white-space: normal; }
+.settings .list.card { margin-inline: 0; }
 @media (prefers-reduced-motion: reduce) { *, .press .mark { animation-duration: .01s !important; transition: none !important; } }

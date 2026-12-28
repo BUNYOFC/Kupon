@@ -46,7 +46,7 @@ const visible = () => {
 };
 const findPost = (id) => visible().find((p) => p.id === id) ?? fail('Bu damga bulunamadı.');
 const commentsOf = (id) => D.comments.filter((c) => c.post === id && !blocked(c.user));
-const shape = (p) => ({ id: p.id, photo: p.photo, thumb: p.thumb ?? p.photo, photos: [p.photo, ...(p.more ?? [])], note: p.note, takenAt: p.hideTime ? dayOnly(p) : p.takenAt, tz: p.tz, hideTime: !!p.hideTime, waitsUntil: p.waitsUntil ?? null, held: false, credit: p.credit, user: user(p.user), place: { ...D.places[p.place], ...tale(p.place) }, edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
+const shape = (p) => ({ id: p.id, photo: p.photo, thumb: p.thumb ?? p.photo, photos: [p.photo, ...(p.more ?? [])], note: p.note, takenAt: p.hideTime ? dayOnly(p) : p.takenAt, tz: p.tz, hideTime: !!p.hideTime, waitsUntil: p.waitsUntil ?? null, held: false, credit: p.credit, user: { ...user(p.user), following: follows(D.me, p.user), muted: D.muted.includes(p.user), private: !!D.users[p.user].private }, place: { ...D.places[p.place], ...tale(p.place) }, edited: !!p.edited, people: (p.people ?? []).filter((n) => D.users[n] && !blocked(n)).map(user),
   likes: p.likes, liked: !!p.liked, saved: !!p.saved, comments: commentsOf(p.id).length });
 
 function placeFor(b) {

@@ -314,7 +314,8 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
       p.edited_at AS editedAt, (SELECT json_group_array(json_object('username', w.username, 'name', w.name, 'avatar', w.avatar))
         FROM post_people pp JOIN users w ON w.id = pp.user_id WHERE pp.post_id = p.id AND ${visible('w.id')}) AS people,
       (p.share IS NOT NULL AND p.user_id = :me) AS shared, EXISTS (SELECT 1 FROM likes WHERE post_id = p.id AND user_id = :me) AS liked,
-      EXISTS (SELECT 1 FROM saves WHERE post_id = p.id AND user_id = :me) AS saved
+      EXISTS (SELECT 1 FROM saves WHERE post_id = p.id AND user_id = :me) AS saved,
+      EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followed_id = p.user_id) AS following, u.private, EXISTS (SELECT 1 FROM mutes WHERE user_id = :me AND muted_id = p.user_id) AS muted
     FROM posts p JOIN users u ON u.id = p.user_id JOIN places pl ON pl.id = p.place_id`;
   const thumbOf = (photo) => `/photos/${photo.replace('.jpg', '-k.jpg')}`;
   // Onay işareti: resmi hesaplar çok azdır, adları kısa süre bellekte tutulur.
@@ -330,7 +331,7 @@ export function createApp({ dataDir, recognizer = recognize, mailer = mailerFrom
     private: !!u.private, quiet: u.quiet.split(',').filter(Boolean), suspendedUntil: u.suspended_until > Date.now() ? u.suspended_until : null });
   const shapePost = (r) => ({
     id: r.id, photo: `/photos/${r.photo}`, thumb: thumbOf(r.photo), photos: [r.photo, ...JSON.parse(r.more)].map((f) => `/photos/${f}`), note: r.note, takenAt: r.hideTime ? dayOnly(r.takenAt, r.tz) : r.takenAt, tz: r.tz, hideTime: !!r.hideTime,
-    waitsUntil: r.visibleAt, held: !!r.hiddenAt, user: shapeUser(r),
+    waitsUntil: r.visibleAt, held: !!r.hiddenAt, user: { ...shapeUser(r), following: !!r.following, muted: !!r.muted, private: !!r.private },
     place: { id: r.placeId, name: r.placeName, district: r.district, city: r.city, country: r.country, kind: r.kind, mark: r.mark, ...tale(r.placeKey) },
     likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved, shared: !!r.shared, edited: !!r.editedAt, people: JSON.parse(r.people).map(shapeUser),
   });

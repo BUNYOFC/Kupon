@@ -53,13 +53,22 @@ export function createMap({ points, onpick, onmove, beenCountries = [], beenProv
       const host = clusters.find((o) => Math.hypot(o.at[0] - c.at[0], o.at[1] - c.at[1]) * k < 42);
       if (host) host.list.push(...c.list); else clusters.push(c);
     }
+    // Adlar birbirinin, ölçeğin ve komşu yerlerin üstüne binmez; kenarda kalan ad içeri kaydırılır.
+    const taken = [[0, 0, 128, 50], ...clusters.map((c) => { const [x, y] = toScreen(c.at); return [x - 19, y - 19, x + 19, y + 17]; })];
+    const place = (name, x, y) => {
+      const half = name.length * 3.3 + 3; if (x < 0 || x > w || y > H) return null;
+      const mid = Math.min(w - half - 4, Math.max(half + 4, x)); const box = [mid - half, y + 18, mid + half, y + 33];
+      if (box[3] > H || taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) return null;
+      taken.push(box); return mid - x;
+    };
     pins.replaceChildren(...clusters.map((c) => {
       const p = c.list[0]; const many = c.list.length > 1;
       const [x, y] = toScreen(c.at); const { glyph, tint } = markOf(p);
+      const title = p.name.length > 22 ? `${p.name.slice(0, 20)}…` : p.name; const dx = !many && k > CLOSE ? place(title, x, y) : null;
       return el('g', { class: `pin tint-${tint}${c.list.some((q) => q.been) ? ' been' : ''}${!many && p.wished ? ' wished' : ''}${many ? ' many' : ''}`, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` },
         el('circle', { r: many ? Math.min(24, 14 + Math.log2(c.list.length) * 1.6) : 16 }),
         many ? el('text', { y: 4.5, 'text-anchor': 'middle' }, String(c.list.length)) : el('path', { d: GLYPHS[glyph], transform: 'translate(-9 -9) scale(.75)' }),
-        ...(!many && k > CLOSE ? [el('text', { class: 'title', y: 30, 'text-anchor': 'middle' }, p.name.length > 22 ? `${p.name.slice(0, 20)}…` : p.name)] : []));
+        ...(dx != null ? [el('text', { class: 'title', x: dx, y: 30, 'text-anchor': 'middle' }, title)] : []));
     }), ...(here ? [el('circle', { class: 'here', r: 8, cx: toScreen(pinOf(here))[0], cy: toScreen(pinOf(here))[1] })] : []));
     names.replaceChildren(...labels.filter((l) => (l.il ? k > 0.55 && k < 14 : k < 0.6) && l.at[3] * k > (l.il ? 40 : 46)).flatMap((l) => {
       const [x, y] = toScreen(l.at);
