@@ -1,0 +1,12 @@
+// Yük sınaması: npm run test:yuk [oyuncu=200] [saniye=20]
+import { performance, monitorEventLoopDelay } from 'node:perf_hooks'; import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'; import { bekle, sunucu, Istemci } from './istemci.mjs';
+const A = ['ankara', 'ankara', 'ankara', 'kulliye', 'tbmm', 'il:34', 'il:35', 'basin'];
+if (!isMainThread) { // Botlar ayrı iş parçacığında; ölçüm sunucuyu etkilemesin
+  const { port, n, sn } = workerData, b = [], ms = []; let baytlar = 0, hata = 0;
+  for (let i = 0; i < n; i += 10) b.push(...await Promise.all(Array.from({ length: Math.min(10, n - i) }, (_, j) => new Istemci(port).kayit('Bot ' + (i + j), 1 + (i + j) % 81)))); b.forEach((x, i) => { x.yolla({ t: 'alan', id: A[i % A.length] }); x.ws.on('message', d => { baytlar += d.length; }); }); await bekle(1000); baytlar = 0; parentPort.postMessage('basla'); const son = performance.now() + sn * 1000; let t = 0;
+  while (performance.now() < son) { t++; b.forEach((x, i) => { const y = x.alan?.kisiler?.find(k => k.n === x.n); if (y) x.yolla({ t: 'k', x: +(y.x + Math.sin(t / 12 + i) * 0.9).toFixed(2), z: +(y.z - 1.2 + Math.cos(t / 12 + i) * 0.9).toFixed(2), r: +(t / 12 % 6).toFixed(2), h: 1 }); if ((t + i) % 60 === 0) { const z = performance.now(); x.ham_('sohbet.gonder', { kanal: 'yakin', metin: 'Selam ' + t }).then(r => { ms.push(performance.now() - z); if (!r.ok) hata++; }); } }); await bekle(100); }
+  ms.sort((a, c) => a - c); parentPort.postMessage({ p50: ms[ms.length >> 1], p95: ms[Math.floor(ms.length * 0.95)], istek: ms.length, hata, kbKisi: baytlar / 1024 / n / sn });
+} else {
+  const n = +process.argv[2] || 200, sn = +process.argv[3] || 20, s = await sunucu({ gunMs: 5000, olayHizi: 3, kayitSiniri: 1e6 }), h = monitorEventLoopDelay({ resolution: 10 }); let c0, z0; const w = new Worker(new URL(import.meta.url), { workerData: { port: s.port, n, sn } });
+  w.on('error', e => { console.error(e); process.exit(1); }); w.on('message', m => { if (m === 'basla') { h.enable(); c0 = process.cpuUsage(); z0 = performance.now(); return; } const c = process.cpuUsage(c0), f = x => x.toFixed(1); console.log(`${n} oyuncu, ${sn} sn\nYanıt süresi: ortanca ${f(m.p50)} ms, %95 ${f(m.p95)} ms (${m.istek} istek, ${m.hata} ret)\nSunucu döngü gecikmesi %99: ${f(h.percentile(99) / 1e6)} ms\nİşlemci (botlar dahil): %${f((c.user + c.system) / 10 / (performance.now() - z0))}\nOyuncu başına veri: ${f(m.kbKisi)} KB/sn\nBellek (botlar dahil): ${f(process.memoryUsage().rss / 1048576)} MB`); process.exit(m.p95 > 250 ? 1 : 0); });
+}

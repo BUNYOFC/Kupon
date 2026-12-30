@@ -22,7 +22,7 @@ export class Ag {
     };
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 65536, perMessageDeflate: { threshold: 2048, zlibDeflateOptions: { level: 4 }, concurrencyLimit: 4 } });
     sunucu.on('upgrade', (req, sok, bas) => {
-      const ip = ipAl(req); let k = this.kovalar.get(ip); if (!k) this.kovalar.set(ip, k = new Kova(60, 1));
+      const ip = ipAl(req); let k = this.kovalar.get(ip); if (!k) this.kovalar.set(ip, k = new Kova(300, 5));
       if (new URL(req.url, 'http://x').pathname !== '/ws' || !kokenUygun(req) || !k.al()) { sok.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return sok.destroy(); }
       this.wss.handleUpgrade(req, sok, bas, ws => this.baglandi(ws));
     });
