@@ -1,0 +1,26 @@
+{
+  "name": "turkiye-devlet-yonetimi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TÜRKİYE — DEVLET YÖNETİMİ: çevrim içi 3D devlet yönetimi simülasyonu",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node tools/derle.mjs",
+    "start": "node tools/derle.mjs --gerekirse && node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node tools/derle.mjs && node --disable-warning=ExperimentalWarning --watch-path=server --watch-path=shared server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-force-exit --test-reporter=spec test/*.test.mjs",
+    "test:tarayici": "node test/tarayici.mjs",
+    "test:yuk": "node test/yuk.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "preact": "^11.3.0",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}
