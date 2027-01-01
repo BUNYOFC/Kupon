@@ -21,7 +21,7 @@
   "menu.quests": "Görevler",
   "menu.pass": "Battle Pass",
   "menu.hint": "Döndürmek için sürükle · Saldırı için dokun",
-  "feature.locked": "{0} henüz hazır değil. Geliştirme planında Faz {1}'de açılacak.",
+  "feature.locked": "{0} henüz hazır değil. Planlanan aşama: Faz {1}.",
   "hero.power": "GÜÇ",
   "hero.attack": "Saldırı",
   "hero.defense": "Savunma",

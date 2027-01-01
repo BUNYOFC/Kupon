@@ -1,39 +1,12 @@
 // Renders the real UXML, USS, text and model files in Chromium. The result is close to Unity but not equal to it:
 // Unity has its own layout engine, text rendering and lighting.
 const fs = require('fs'), path = require('path');
-const { DOMParser } = require('@xmldom/xmldom');
 const { chromium } = require('playwright');
 const HK = path.join(__dirname, '../../client/Assets/HeroKingdom/Resources/HK');
 const OUT = path.join(__dirname, 'out');
 const read = f => fs.readFileSync(path.join(HK, f), 'utf8');
 
-const css = read('UI/Theme.uss')
-  .replace(/-unity-font-definition:\s*url\("\.\.\/Fonts\/([\w-]+)\.ttf"\)/g, 'font-family: "$1"')
-  .replace(/--font-title:\s*url\("\.\.\/Fonts\/([\w-]+)\.ttf"\)/, '--font-title: "$1"')
-  .replace(/-unity-font-definition:\s*var/g, 'font-family: var')
-  .replace(/-unity-text-align:\s*middle-center/g, 'text-align: center; align-content: center')
-  .replace(/-unity-text-align:\s*middle-left/g, 'align-content: center')
-  .replace(/-unity-background-image-tint-color/g, '--tint')
-  .replace(/background-image:/g, '--image:')
-  .replace(/url\("\.\.\//g, `url("http://hk/`)
-  .replace(/:root/, ':root, body').replace(/transition-[\w-]+:[^;]+;/g, '');
-
-function html(node, strings) {
-  let out = '';
-  for (const n of Array.from(node.childNodes)) {
-    if (n.nodeType !== 1) continue;
-    const a = k => n.getAttribute(k) || '';
-    const tag = n.localName;
-    if (tag === 'UXML') { out += html(n, strings); continue; }
-    let text = a('text');
-    if (text.startsWith('@')) { text = strings[text.slice(1)]; if (text === undefined) throw new Error('No text ' + a('text')); }
-    const body = text.replace(/\{.*?\}/g, '') + html(n, strings) + (tag === 'TextField' ? '<div class="unity-text-field__input"></div>' : '');
-    const image = tag === 'Label' ? '' : '<i class="bg"></i>';
-    out += `<div id="${a('name')}" class="ve ${tag} ${a('class')}">${image}${body}</div>`;
-  }
-  return out;
-}
-const parse = (file, strings) => html(new DOMParser().parseFromString(read('UI/' + file + '.uxml'), 'text/xml'), strings);
+const { css, parse } = require('./convert');
 
 function fill({ screen, strings, hero, inboxItem, lang }) {
   const $ = id => document.getElementById(id), text = (id, v) => { const e = $(id); if (e) e.textContent = v; };
@@ -136,7 +109,7 @@ renderer.render(scene, camera); window.READY = true;`;
     { name: 'menu-en-tablet', screen: 'MainMenu', hero: 0, lang: 'en', w: 1440, h: 1080 },
     { name: 'menu-16x9', screen: 'MainMenu', hero: 1, w: 1920, h: 1080 },
     { name: 'menu-turned', screen: 'MainMenu', hero: 2, yaw: 130 },
-    { name: 'menu-locked-toast', screen: 'MainMenu', hero: 0, toast: 'Mağaza henüz hazır değil. Geliştirme planında Faz 5\'te açılacak.' },
+    { name: 'menu-locked-toast', screen: 'MainMenu', hero: 0, toast: 'Mağaza henüz hazır değil. Planlanan aşama: Faz 5.' },
     ...['Settings', 'Profile', 'Inbox', 'Credits'].flatMap(s => [
       { name: s.toLowerCase(), screen: s, hero: 0 }, { name: s.toLowerCase() + '-en-tablet', screen: s, hero: 0, lang: 'en', w: 1440, h: 1080 }])
   ];

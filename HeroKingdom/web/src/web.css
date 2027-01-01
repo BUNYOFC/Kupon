@@ -1,0 +1,65 @@
+/* Web-only rules: Unity layout defaults, icon tinting and the upright phone layout. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #070A18; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; font-family: "Barlow-Medium", sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+.ui { position: fixed; left: 0; top: 0; transform-origin: 0 0; }
+.ve { display: flex; flex-direction: column; position: relative; box-sizing: border-box; border: 0 solid transparent; min-width: 0; min-height: 0; --image: initial; --tint: #fff; }
+.ui > .root { position: absolute; inset: 0; pointer-events: none; }
+.Label { display: block; white-space: nowrap; flex-shrink: 0; line-height: 1.2; z-index: 1; }
+.Button, .VisualElement { isolation: isolate; }
+.Button { appearance: none; background: none; margin: 0; padding: 0; color: inherit; font: inherit; text-align: inherit; cursor: pointer; pointer-events: auto; transition: scale .08s; }
+.Button:focus-visible, input:focus-visible { outline: 3px solid #8FE3FF; outline-offset: 2px; }
+.bg { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background-color: var(--tint); -webkit-mask: var(--image) center / var(--fit, 100% 100%) no-repeat; mask: var(--image) center / var(--fit, 100% 100%) no-repeat; }
+.ve:not([class*="icon--"]):not(.battle):not(.button--gold):not(.menu-shade) > .bg { display: none; }
+.icon { --fit: contain; }
+.stage { pointer-events: auto; touch-action: none; cursor: grab; }
+.list, .columns, .card { pointer-events: auto; }
+.input input { font-family: inherit; width: 100%; box-sizing: border-box; user-select: text; -webkit-user-select: text; }
+.list { overflow-y: auto; touch-action: pan-y; }
+.screen, .backdrop, .toast { transition: opacity .18s, translate .18s; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; background: #070A18; color: #E9B949; font: 28px "Cinzel-Bold", serif; }
+WRAP { white-space: pre-line; }
+
+/* Upright phone */
+body:not(.portrait) .switcher { top: 400px; }
+.portrait .top-bar { flex-wrap: wrap; height: auto; align-content: flex-start; row-gap: 8px; }
+.portrait .plate { width: 260px; order: 1; }
+.portrait .top-bar > .spacer { order: 2; }
+.portrait .top-bar .round { order: 3; }
+.portrait .currency { order: 5; height: 46px; min-width: 116px; }
+.portrait .top-bar::after { content: ""; order: 4; flex-basis: 100%; }
+.portrait .currency:nth-of-type(3) { margin-left: auto; }
+.portrait .side { top: 108px; }
+.portrait .side__item { flex-direction: column; justify-content: center; width: 118px; height: 80px; margin-bottom: 6px; padding: 0 4px; }
+.portrait .side__icon { margin: 0 0 4px; width: 38px; height: 38px; }
+.portrait .side__label { flex-grow: 0; font-size: 18px; }
+.portrait .switcher { top: auto; bottom: 484px; width: 280px; margin-left: -140px; }
+.portrait .hint { bottom: 434px; width: 270px; margin-left: -135px; white-space: normal; }
+.portrait .hero-card { top: auto; left: 20px; right: 20px; bottom: 260px; width: auto; height: 166px; padding: 12px 20px; flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.portrait .hero-card__tags { order: 2; margin-left: auto; }
+.portrait .hero-card__name { order: 1; font-size: 32px; }
+.portrait .hero-card__title { order: 3; flex: 1 0 60%; white-space: nowrap; }
+.portrait .hero-card__placeholder { order: 4; margin: 0 0 0 auto; }
+.portrait .hero-card__power { order: 5; flex: 1 0 30%; border: 0; margin: 0; padding: 0; justify-content: flex-start; }
+.portrait .hero-card__power-label { display: none; }
+.portrait .stat { order: 6; flex: 0 0 auto; }
+.portrait .stat__label, .portrait .hero-card__lore { display: none; }
+.portrait .stat__icon { margin-right: 6px; width: 24px; height: 24px; }
+.portrait .bottom-bar { flex-direction: column-reverse; height: auto; align-items: stretch; gap: 10px; }
+.portrait .bottom-bar > .spacer { display: none; }
+.portrait .nav { flex-wrap: wrap; gap: 8px; }
+.portrait .nav__item { flex: 1 1 30%; flex-direction: row; height: 66px; margin: 0; }
+.portrait .nav__icon { width: 32px; height: 32px; margin: 0 8px 0 0; }
+.portrait .lock { right: 5px; top: 5px; width: 18px; height: 18px; }
+.portrait .battle { width: auto; height: 80px; }
+.portrait .menu-shade { height: 560px; }
+.portrait .toast { width: 500px; margin-left: -250px; bottom: 450px; }
+.portrait .screen--panel { padding: 34px 12px 16px; }
+.portrait .columns { flex-direction: column; overflow-y: auto; gap: 12px; }
+.portrait .columns > .card { flex: none; }
+.portrait .columns > .tiles { min-height: 300px; }
+.portrait .row--footer { margin-top: 12px; }
+.portrait .message { flex-direction: column; align-items: stretch; }
+.portrait .message__text { flex: none; margin: 0 0 12px; }
+.portrait .message__reward { justify-content: space-between; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

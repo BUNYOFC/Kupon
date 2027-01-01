@@ -2,6 +2,6 @@
   "name": "hero-kingdom-ui-preview",
   "private": true,
   "description": "Renders the game's UXML/USS files and placeholder heroes in a browser, to check layout without Unity. Not part of the game.",
-  "scripts": { "icons": "node make-art.js", "preview": "node preview.js" },
-  "dependencies": { "@iconify-json/game-icons": "^1.2.0", "@xmldom/xmldom": "^0.9.0", "playwright": "1.63.0", "three": "0.188.0" }
+  "scripts": { "icons": "node make-art.js", "preview": "node preview.js", "web": "node ../../web/build.js" },
+  "dependencies": { "@iconify-json/game-icons": "^1.2.0", "@xmldom/xmldom": "^0.9.0", "playwright": "1.63.0", "three": "0.180.0" }
 }

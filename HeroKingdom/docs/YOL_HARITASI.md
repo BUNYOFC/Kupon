@@ -28,6 +28,17 @@ Geçici içerik: 3 kahraman modeli, salon, bütün sesler.
 
 ## Bekleyen kararlar
 
+**Oyun motoru.** Proje yalnızca telefonla yönetiliyor; Unity Personal lisansı ise bilgisayardaki Unity Hub ile etkinleşiyor.
+
+| | Web (three.js) + mağaza paketi | Unity |
+|---|---|---|
+| Bilgisayar ihtiyacı | Yok | Var |
+| Telefonda deneme | Bağlantıya dokunarak | Her seferinde APK |
+| Google Play / App Store | Uygulama paketine alınır; derleme bulutta yapılabilir (henüz denenmedi) | Doğrudan |
+| Grafik sınırı | Stilize low-poly için yeterli görünüyor; 5 kişilik savaşta ölçülecek | Daha yüksek |
+
+Önerim: web sürümüyle devam. Unity kodu depoda duruyor, bilgisayar bulunursa dönülebilir.
+
 | Karar | Ne zaman | Önerim |
 |---|---|---|
 | Ekran yönü | Faz 2'den önce | Yatay (uygulanan) |

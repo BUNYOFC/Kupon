@@ -2,7 +2,7 @@
 
 Unity 6 ile geliştirilen 3D fantastik kahraman toplama RPG'si (Android + iOS).
 
-**Durum: Faz 1 kodu yazıldı, Unity içinde ilk açılış bekleniyor.** Savaş, mağaza, sandık, Battle Pass ve çevrimiçi sistemler henüz yok; oyunda kilitli görünürler.
+**Durum: Faz 1 telefonda oynanıyor (web sürümü). Unity sürümü hiç açılmadı: ücretsiz lisansı bilgisayar istiyor.** Savaş, mağaza, sandık, Battle Pass ve çevrimiçi sistemler henüz yok; oyunda kilitli görünürler.
 
 ![Ana menü önizlemesi](docs/preview-menu.png)
 
@@ -16,7 +16,8 @@ Unity 6 ile geliştirilen 3D fantastik kahraman toplama RPG'si (Android + iOS).
 | [docs/VARLIKLAR.md](docs/VARLIKLAR.md) | Gereken 3D model, animasyon, ses ve lisanslar |
 
 ```
-client/   Unity projesi
+web/      Telefon tarayıcısında oynanan sürüm (tools/ui-preview içinde: npm install && npm run web)
+client/   Unity projesi; arayüz, metin ve model dosyaları iki sürümde ortak
 tests/    Unity'siz çalışan testler ve derleme denetimi
 tools/    Geçici model üreticisi ve arayüz önizlemesi
 ```
