@@ -1,0 +1,76 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:VisualElement name="main-menu" class="screen" picking-mode="Ignore">
+    <ui:VisualElement name="hero-stage" class="stage" />
+    <ui:VisualElement class="menu-shade" picking-mode="Ignore" />
+
+    <ui:VisualElement class="top-bar" picking-mode="Ignore">
+      <ui:Button name="open-profile" class="plate">
+        <ui:VisualElement class="avatar"><ui:VisualElement name="avatar-icon" class="icon avatar__icon" /></ui:VisualElement>
+        <ui:VisualElement class="plate__text">
+          <ui:Label name="player-name" class="plate__name" />
+          <ui:VisualElement class="plate__row">
+            <ui:Label name="player-level" class="plate__level" />
+            <ui:VisualElement class="bar"><ui:VisualElement name="player-xp" class="bar__fill" /></ui:VisualElement>
+          </ui:VisualElement>
+        </ui:VisualElement>
+      </ui:Button>
+      <ui:VisualElement class="spacer" picking-mode="Ignore" />
+      <ui:VisualElement class="currency" picking-mode="Ignore">
+        <ui:VisualElement class="icon icon--gold currency__icon" /><ui:Label name="gold" class="currency__value" />
+      </ui:VisualElement>
+      <ui:VisualElement class="currency" picking-mode="Ignore">
+        <ui:VisualElement class="icon icon--diamond currency__icon" /><ui:Label name="diamond" class="currency__value" />
+      </ui:VisualElement>
+      <ui:Button name="open-inbox" class="round">
+        <ui:VisualElement class="icon icon--inbox round__icon" />
+        <ui:VisualElement name="inbox-badge" class="count"><ui:Label name="inbox-count" class="count__text" /></ui:VisualElement>
+      </ui:Button>
+      <ui:Button name="open-settings" class="round"><ui:VisualElement class="icon icon--settings round__icon" /></ui:Button>
+    </ui:VisualElement>
+
+    <ui:VisualElement class="side" picking-mode="Ignore">
+      <ui:Button name="feature-DailyReward" class="side__item"><ui:VisualElement class="icon icon--daily side__icon" /><ui:Label text="@menu.daily" class="side__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+      <ui:Button name="feature-Quests" class="side__item"><ui:VisualElement class="icon icon--quests side__icon" /><ui:Label text="@menu.quests" class="side__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+      <ui:Button name="feature-BattlePass" class="side__item"><ui:VisualElement class="icon icon--pass side__icon" /><ui:Label text="@menu.pass" class="side__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+      <ui:Button name="feature-Events" class="side__item"><ui:VisualElement class="icon icon--events side__icon" /><ui:Label text="@menu.events" class="side__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+    </ui:VisualElement>
+
+    <ui:VisualElement class="switcher" picking-mode="Ignore">
+      <ui:Button name="hero-prev" class="switcher__button"><ui:VisualElement class="icon icon--left switcher__icon" /></ui:Button>
+      <ui:Button name="hero-next" class="switcher__button"><ui:VisualElement class="icon icon--right switcher__icon" /></ui:Button>
+    </ui:VisualElement>
+
+    <ui:VisualElement name="hero-card" class="hero-card" picking-mode="Ignore">
+      <ui:VisualElement class="hero-card__tags">
+        <ui:VisualElement name="hero-rarity-tag" class="tag"><ui:Label name="hero-rarity" class="tag__text" /></ui:VisualElement>
+        <ui:VisualElement name="hero-class-icon" class="icon hero-card__class-icon" />
+        <ui:Label name="hero-class" class="hero-card__class" />
+      </ui:VisualElement>
+      <ui:Label name="hero-name" class="hero-card__name" />
+      <ui:Label name="hero-title" class="hero-card__title" />
+      <ui:VisualElement class="hero-card__power">
+        <ui:Label text="@hero.power" class="hero-card__power-label" /><ui:Label name="hero-power" class="hero-card__power-value" />
+      </ui:VisualElement>
+      <ui:VisualElement class="stat"><ui:VisualElement class="icon icon--attack stat__icon" /><ui:Label text="@hero.attack" class="stat__label" /><ui:Label name="hero-attack" class="stat__value" /></ui:VisualElement>
+      <ui:VisualElement class="stat"><ui:VisualElement class="icon icon--defense stat__icon" /><ui:Label text="@hero.defense" class="stat__label" /><ui:Label name="hero-defense" class="stat__value" /></ui:VisualElement>
+      <ui:VisualElement class="stat"><ui:VisualElement class="icon icon--health stat__icon" /><ui:Label text="@hero.health" class="stat__label" /><ui:Label name="hero-health" class="stat__value" /></ui:VisualElement>
+      <ui:Label name="hero-lore" class="hero-card__lore" />
+      <ui:Label name="hero-placeholder" text="@hero.placeholder" class="hero-card__placeholder" />
+    </ui:VisualElement>
+
+    <ui:Label name="stage-hint" text="@menu.hint" class="hint" picking-mode="Ignore" />
+
+    <ui:VisualElement class="bottom-bar" picking-mode="Ignore">
+      <ui:VisualElement class="nav">
+        <ui:Button name="feature-Heroes" class="nav__item"><ui:VisualElement class="icon icon--heroes nav__icon" /><ui:Label text="@menu.heroes" class="nav__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+        <ui:Button name="feature-Inventory" class="nav__item"><ui:VisualElement class="icon icon--inventory nav__icon" /><ui:Label text="@menu.inventory" class="nav__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+        <ui:Button name="feature-Chests" class="nav__item"><ui:VisualElement class="icon icon--chest nav__icon" /><ui:Label text="@menu.chests" class="nav__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+        <ui:Button name="feature-Shop" class="nav__item"><ui:VisualElement class="icon icon--shop nav__icon" /><ui:Label text="@menu.shop" class="nav__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+        <ui:Button name="feature-Arena" class="nav__item"><ui:VisualElement class="icon icon--arena nav__icon" /><ui:Label text="@menu.arena" class="nav__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+        <ui:Button name="feature-Friends" class="nav__item"><ui:VisualElement class="icon icon--friends nav__icon" /><ui:Label text="@menu.friends" class="nav__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+      </ui:VisualElement>
+      <ui:VisualElement class="spacer" picking-mode="Ignore" />
+      <ui:Button name="feature-Battle" class="battle"><ui:VisualElement class="icon icon--battle battle__icon" /><ui:Label text="@menu.battle" class="battle__label" /><ui:VisualElement class="icon icon--lock lock" /></ui:Button>
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

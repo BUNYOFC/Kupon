@@ -1,0 +1,49 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:VisualElement name="settings" class="screen screen--panel">
+    <ui:VisualElement class="header">
+      <ui:Button name="back" class="round"><ui:VisualElement class="icon icon--left round__icon" /></ui:Button>
+      <ui:Label text="@settings.title" class="header__title" />
+    </ui:VisualElement>
+    <ui:VisualElement class="columns">
+      <ui:VisualElement class="card card--grow">
+        <ui:Label text="@settings.graphics" class="card__title" />
+        <ui:VisualElement class="row">
+          <ui:Label text="@settings.quality" class="row__label" />
+          <ui:VisualElement class="segments"><ui:Button name="quality-Low" class="segment"><ui:Label text="@settings.quality.Low" class="segment__label" /></ui:Button><ui:Button name="quality-Medium" class="segment"><ui:Label text="@settings.quality.Medium" class="segment__label" /></ui:Button><ui:Button name="quality-High" class="segment"><ui:Label text="@settings.quality.High" class="segment__label" /></ui:Button></ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="row">
+          <ui:Label text="@settings.fps" class="row__label" />
+          <ui:VisualElement class="segments"><ui:Button name="fps-30" class="segment"><ui:Label text="@settings.fps.30" class="segment__label" /></ui:Button><ui:Button name="fps-60" class="segment"><ui:Label text="@settings.fps.60" class="segment__label" /></ui:Button></ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="row">
+          <ui:Label text="@settings.language" class="row__label" />
+          <ui:VisualElement class="segments"><ui:Button name="language-tr" class="segment"><ui:Label text="@settings.language.tr" class="segment__label" /></ui:Button><ui:Button name="language-en" class="segment"><ui:Label text="@settings.language.en" class="segment__label" /></ui:Button></ui:VisualElement>
+        </ui:VisualElement>
+      </ui:VisualElement>
+      <ui:VisualElement class="card card--grow">
+        <ui:Label text="@settings.audio" class="card__title" />
+        <ui:VisualElement class="row">
+          <ui:Label text="@settings.music" class="row__label" />
+          <ui:VisualElement name="music" class="stepper">
+            <ui:Button name="music-down" class="step"><ui:VisualElement class="icon icon--minus step__icon" /></ui:Button>
+            <ui:VisualElement name="music-pips" class="pips"><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /></ui:VisualElement>
+            <ui:Button name="music-up" class="step"><ui:VisualElement class="icon icon--plus step__icon" /></ui:Button>
+          </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="row">
+          <ui:Label text="@settings.sfx" class="row__label" />
+          <ui:VisualElement name="sfx" class="stepper">
+            <ui:Button name="sfx-down" class="step"><ui:VisualElement class="icon icon--minus step__icon" /></ui:Button>
+            <ui:VisualElement name="sfx-pips" class="pips"><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /><ui:VisualElement class="pip" /></ui:VisualElement>
+            <ui:Button name="sfx-up" class="step"><ui:VisualElement class="icon icon--plus step__icon" /></ui:Button>
+          </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="spacer" />
+        <ui:VisualElement class="row row--footer">
+          <ui:Label name="version" class="note" />
+          <ui:Button name="open-credits" class="button"><ui:Label text="@settings.credits" class="button__label" /></ui:Button>
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

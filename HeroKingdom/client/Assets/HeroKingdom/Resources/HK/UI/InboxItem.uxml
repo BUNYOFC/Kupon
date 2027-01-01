@@ -1,0 +1,13 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:VisualElement class="card message">
+    <ui:VisualElement class="message__text">
+      <ui:Label name="title" class="card__title" />
+      <ui:Label name="body" class="message__body" />
+    </ui:VisualElement>
+    <ui:VisualElement name="reward" class="message__reward">
+      <ui:VisualElement name="reward-list" class="message__rewards" />
+      <ui:Button name="claim" class="button button--gold"><ui:Label text="@inbox.claim" class="button__label button__label--dark" /></ui:Button>
+      <ui:Label name="claimed" text="@inbox.claimed" class="message__claimed" />
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

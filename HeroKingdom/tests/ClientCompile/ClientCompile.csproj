@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Type-checks the client and editor scripts against the real Unity DLLs, without opening Unity or needing a license:
+       dotnet build tests/ClientCompile -p:UnityData=/path/to/Editor/Data
+       Add -p:Player=true to check the release player configuration (no editor code). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>CS0649;CS1701;CS1702;NU1701</NoWarn>
+    <Assets>$(MSBuildProjectDirectory)/../../client/Assets/HeroKingdom</Assets>
+    <DefineConstants>UNITY_6000_0_OR_NEWER;UNITY_6000_3_OR_NEWER;ENABLE_LEGACY_INPUT_MANAGER</DefineConstants>
+    <DefineConstants Condition="'$(Player)' != 'true'">$(DefineConstants);UNITY_EDITOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Assets)/Core/**/*.cs;$(Assets)/Runtime/**/*.cs" />
+    <Reference Include="$(UnityData)/Managed/UnityEngine/UnityEngine*.dll" Private="false" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Player)' != 'true'">
+    <Compile Include="$(Assets)/Editor/**/*.cs" />
+    <Compile Include="UrpApi.cs" />
+    <Reference Include="$(UnityData)/Managed/UnityEngine/UnityEditor*.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckUnity" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(UnityData)/Managed/UnityEngine/UnityEngine.CoreModule.dll')" Text="Set -p:UnityData to the Unity editor's Data folder." />
+  </Target>
+</Project>

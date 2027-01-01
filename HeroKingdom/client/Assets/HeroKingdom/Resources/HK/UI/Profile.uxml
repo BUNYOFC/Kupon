@@ -1,0 +1,35 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:VisualElement name="profile" class="screen screen--panel">
+    <ui:VisualElement class="header">
+      <ui:Button name="back" class="round"><ui:VisualElement class="icon icon--left round__icon" /></ui:Button>
+      <ui:Label text="@profile.title" class="header__title" />
+    </ui:VisualElement>
+    <ui:VisualElement class="columns">
+      <ui:VisualElement class="card card--grow">
+        <ui:VisualElement class="profile-head">
+          <ui:VisualElement class="avatar avatar--large"><ui:VisualElement name="avatar-icon" class="icon avatar__icon" /></ui:VisualElement>
+          <ui:VisualElement class="profile-head__text">
+            <ui:Label name="player-name" class="profile-head__name" />
+            <ui:Label name="player-level" class="plate__level" />
+            <ui:VisualElement class="bar bar--wide"><ui:VisualElement name="player-xp" class="bar__fill" /></ui:VisualElement>
+            <ui:Label name="player-xp-text" class="note" />
+          </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Label text="@profile.name" class="row__label" />
+        <ui:VisualElement class="name-row">
+          <ui:TextField name="name-input" max-length="16" class="input" />
+          <ui:Button name="save-name" class="button button--gold"><ui:Label text="@profile.save" class="button__label button__label--dark" /></ui:Button>
+        </ui:VisualElement>
+        <ui:Label text="@profile.name_hint" class="note" />
+        <ui:VisualElement class="spacer" />
+        <ui:Label name="player-since" class="note" />
+      </ui:VisualElement>
+      <ui:VisualElement class="card card--grow tiles">
+        <ui:VisualElement class="tile"><ui:Label name="stat-battles" class="tile__value" /><ui:Label text="@profile.battles" class="tile__label" /></ui:VisualElement>
+        <ui:VisualElement class="tile"><ui:Label name="stat-wins" class="tile__value" /><ui:Label text="@profile.wins" class="tile__label" /></ui:VisualElement>
+        <ui:VisualElement class="tile"><ui:Label name="stat-best_hero" class="tile__value" /><ui:Label text="@profile.best_hero" class="tile__label" /></ui:VisualElement>
+        <ui:VisualElement class="tile"><ui:Label name="stat-hero_count" class="tile__value" /><ui:Label text="@profile.hero_count" class="tile__label" /></ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

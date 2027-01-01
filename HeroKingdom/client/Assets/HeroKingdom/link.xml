@@ -1,0 +1,4 @@
+<!-- JSON reads these types through reflection; keep IL2CPP from stripping them. -->
+<linker>
+  <assembly fullname="HeroKingdom.Core" preserve="all" />
+</linker>

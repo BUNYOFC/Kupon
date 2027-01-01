@@ -1,0 +1,195 @@
+/* HERO KINGDOM design system. Reference canvas: 1280x720. Touch targets are at least 72 units high. */
+:root {
+    --ink: #070A18;
+    --navy: #0E1430;
+    --navy-2: #1A2350;
+    --line: #33407A;
+    --gold: #E9B949;
+    --gold-deep: #A8701C;
+    --violet: #8B5CF6;
+    --ice: #8FE3FF;
+    --text: #F3F5FF;
+    --muted: #AEB8DC;
+    --danger: #E5484D;
+    --font-title: url("../Fonts/Cinzel-Bold.ttf");
+}
+
+.root { flex-grow: 1; color: var(--text); font-size: 20px; -unity-font-definition: url("../Fonts/Barlow-Medium.ttf"); }
+.screen { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 1; transition-property: opacity; transition-duration: 0.18s; }
+.screen--panel { padding: 20px 28px 24px 28px; }
+.backdrop { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(7, 10, 24, 0.88); opacity: 0; transition-property: opacity; transition-duration: 0.18s; }
+.backdrop--on { opacity: 1; }
+.screen--hidden { opacity: 0; }
+.spacer { flex-grow: 1; }
+.icon { width: 32px; height: 32px; flex-shrink: 0; background-size: contain; background-position: center; background-repeat: no-repeat; -unity-background-image-tint-color: var(--text); }
+
+/* Buttons share one press effect. */
+.plate, .round, .side__item, .nav__item, .battle, .switcher__button, .button, .step, .segment { transition-property: scale; transition-duration: 0.08s; flex-shrink: 0; }
+.plate:active, .round:active, .side__item:active, .nav__item:active, .battle:active, .switcher__button:active, .button:active, .step:active, .segment:active { scale: 0.94; }
+
+/* Main menu */
+.stage { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.menu-shade { position: absolute; left: -200px; right: -200px; bottom: -60px; height: 300px; background-image: url("../Art/fade_up.png"); background-size: 100% 100%; -unity-background-image-tint-color: rgba(7, 10, 24, 0.92); }
+.top-bar { position: absolute; left: 20px; right: 20px; top: 16px; height: 76px; flex-direction: row; align-items: center; }
+.plate { flex-direction: row; align-items: center; height: 76px; width: 280px; padding: 6px 16px 6px 6px; background-color: rgba(14, 20, 48, 0.85); border-width: 2px; border-color: var(--line); border-radius: 38px; }
+.avatar { width: 62px; height: 62px; flex-shrink: 0; border-radius: 31px; border-width: 3px; border-color: var(--gold); background-color: var(--navy-2); align-items: center; justify-content: center; }
+.avatar--large { width: 128px; height: 128px; border-radius: 64px; }
+.avatar__icon { width: 62%; height: 62%; }
+.plate__text { flex-grow: 1; margin-left: 12px; }
+.plate__name { font-size: 22px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.plate__row { flex-direction: row; align-items: center; }
+.plate__level { font-size: 18px; color: var(--gold); margin-right: 8px; }
+.bar { flex-grow: 1; height: 8px; border-radius: 4px; background-color: var(--ink); overflow: hidden; }
+.bar--wide { flex-grow: 0; height: 12px; border-radius: 6px; margin: 8px 0; }
+.bar__fill { height: 100%; width: 0; background-color: var(--ice); }
+.currency { flex-direction: row; align-items: center; height: 52px; min-width: 128px; margin-left: 12px; padding: 0 18px 0 12px; border-radius: 26px; border-width: 2px; border-color: var(--line); background-color: rgba(14, 20, 48, 0.85); }
+.currency__icon { width: 30px; height: 30px; margin-right: 10px; }
+.currency__value { font-size: 24px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.round { width: 72px; height: 72px; margin-left: 12px; border-radius: 36px; border-width: 2px; border-color: var(--line); background-color: rgba(14, 20, 48, 0.85); align-items: center; justify-content: center; }
+.round__icon { width: 38px; height: 38px; }
+.count { position: absolute; right: -4px; top: -4px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px; background-color: var(--danger); align-items: center; justify-content: center; }
+.count__text { font-size: 18px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+
+.side { position: absolute; left: 20px; top: 112px; }
+.side__item { flex-direction: row; align-items: center; width: 212px; height: 76px; margin-bottom: 10px; padding: 0 14px; border-radius: 16px; border-width: 2px; border-color: var(--line); background-color: rgba(14, 20, 48, 0.85); }
+.side__icon { width: 42px; height: 42px; margin-right: 14px; -unity-background-image-tint-color: var(--gold); }
+.side__label { flex-grow: 1; }
+
+.switcher { position: absolute; left: 50%; top: 470px; width: 430px; margin-left: -215px; flex-direction: row; justify-content: space-between; }
+.switcher__button { width: 76px; height: 76px; border-radius: 38px; background-color: rgba(14, 20, 48, 0.6); align-items: center; justify-content: center; }
+.switcher__icon { width: 40px; height: 40px; -unity-background-image-tint-color: var(--ice); }
+
+.hero-card { position: absolute; right: 20px; top: 112px; width: 312px; padding: 18px 20px; border-radius: 18px; border-width: 2px; border-color: var(--line); background-color: rgba(14, 20, 48, 0.85); }
+.hero-card__tags { flex-direction: row; align-items: center; }
+.tag { padding: 2px 12px; border-radius: 12px; background-color: var(--line); margin-right: 12px; }
+.tag__text { font-size: 18px; color: #FFFFFF; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.hero-card__class-icon { width: 24px; height: 24px; margin-right: 6px; }
+.hero-card__class { color: var(--muted); font-size: 18px; }
+.hero-card__name { font-size: 38px; -unity-font-definition: var(--font-title); }
+.hero-card__title { color: var(--ice); font-size: 19px; white-space: normal; }
+.hero-card__power { flex-direction: row; align-items: center; justify-content: space-between; margin: 10px 0 6px 0; padding-bottom: 6px; border-bottom-width: 2px; border-color: var(--line); }
+.hero-card__power-label { color: var(--gold); -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.hero-card__power-value { color: var(--gold); font-size: 30px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.stat { flex-direction: row; align-items: center; height: 30px; }
+.stat__icon { width: 20px; height: 20px; margin-right: 10px; -unity-background-image-tint-color: var(--muted); }
+.stat__label { flex-grow: 1; color: var(--muted); }
+.stat__value { -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.hero-card__lore { margin-top: 8px; font-size: 18px; color: var(--muted); white-space: normal; }
+.hero-card__placeholder { margin-top: 8px; font-size: 16px; color: var(--gold); }
+.hint { position: absolute; left: 50%; bottom: 132px; width: 420px; margin-left: -210px; -unity-text-align: middle-center; font-size: 18px; color: var(--muted); }
+
+.bottom-bar { position: absolute; left: 20px; right: 20px; bottom: 16px; height: 104px; flex-direction: row; align-items: center; }
+.nav { flex-direction: row; }
+.nav__item { width: 116px; height: 100px; margin-right: 8px; border-radius: 16px; border-width: 2px; border-color: var(--line); background-color: rgba(14, 20, 48, 0.9); align-items: center; justify-content: center; }
+.nav__icon { width: 46px; height: 46px; margin-bottom: 6px; }
+.nav__label { font-size: 18px; }
+.battle { flex-direction: row; width: 268px; height: 100px; border-radius: 20px; border-width: 3px; border-color: #FFE3A0; background-color: var(--gold-deep); background-image: url("../Art/sheen.png"); background-size: 100% 100%; -unity-background-image-tint-color: #F4C95D; align-items: center; justify-content: center; }
+.battle__icon { width: 54px; height: 54px; margin-right: 14px; -unity-background-image-tint-color: #2A1703; }
+.battle__label { font-size: 36px; color: #2A1703; -unity-font-definition: var(--font-title); }
+
+/* Unfinished features: dimmed, with a padlock. */
+.lock { display: none; position: absolute; right: 8px; top: 8px; width: 22px; height: 22px; -unity-background-image-tint-color: var(--gold); }
+.is-locked .lock { display: flex; }
+.is-locked .nav__icon, .is-locked .nav__label, .is-locked .side__icon, .is-locked .side__label { opacity: 0.55; }
+.battle.is-locked { background-color: #2B3050; -unity-background-image-tint-color: #59618C; border-color: #6F78A6; }
+
+/* Panels */
+.header { flex-direction: row; align-items: center; height: 76px; margin-bottom: 16px; }
+.header .round { margin-left: 0; }
+/* Cinzel draws a lowercase i without its dot, which is wrong in Turkish: use it only for names and capitals. */
+.header__title { margin-left: 20px; font-size: 36px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.columns { flex-grow: 1; flex-direction: row; }
+.card { margin: 0 8px; padding: 22px 26px; border-radius: 20px; border-width: 2px; border-color: var(--line); background-color: var(--navy); }
+.card--grow { flex-grow: 1; flex-basis: 0; }
+.card__title { font-size: 26px; color: var(--gold); margin-bottom: 8px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.row { margin-bottom: 14px; }
+.row--footer { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 0; }
+.row__label { color: var(--muted); margin-bottom: 8px; }
+.note { font-size: 18px; color: var(--muted); white-space: normal; }
+.segments { flex-direction: row; border-radius: 16px; background-color: var(--ink); padding: 4px; }
+.segment { flex-grow: 1; flex-basis: 0; height: 72px; border-radius: 13px; align-items: center; justify-content: center; }
+.segment--on { background-color: var(--violet); }
+.segment__label { color: var(--muted); -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.segment--on .segment__label { color: #FFFFFF; }
+.stepper { flex-direction: row; align-items: center; }
+.step { width: 76px; height: 76px; border-radius: 16px; background-color: var(--navy-2); align-items: center; justify-content: center; }
+.step__icon { width: 36px; height: 36px; }
+.pips { flex-grow: 1; flex-direction: row; height: 44px; margin: 0 10px; }
+.pip { flex-grow: 1; margin: 0 3px; border-radius: 4px; background-color: var(--ink); }
+.pip--on { background-color: var(--ice); }
+.button { height: 72px; min-width: 150px; padding: 0 26px; border-radius: 16px; border-width: 2px; border-color: var(--line); background-color: var(--navy-2); align-items: center; justify-content: center; }
+.button--gold { border-color: #FFE3A0; background-color: var(--gold-deep); background-image: url("../Art/sheen.png"); background-size: 100% 100%; -unity-background-image-tint-color: #F4C95D; }
+.button__label { font-size: 22px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.button__label--dark { color: #2A1703; }
+
+.profile-head { flex-direction: row; align-items: center; margin-bottom: 22px; }
+.profile-head__text { flex-grow: 1; margin-left: 24px; }
+.profile-head__name { font-size: 32px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.name-row { flex-direction: row; align-items: center; margin-bottom: 8px; }
+.input { flex-grow: 1; flex-shrink: 1; height: 72px; margin: 0 12px 0 0; }
+.input .unity-text-field__input { height: 72px; padding: 0 18px; font-size: 24px; -unity-text-align: middle-left; border-radius: 16px; border-width: 2px; border-color: var(--line); background-color: var(--ink); color: var(--text); }
+.tiles { flex-direction: row; flex-wrap: wrap; align-content: stretch; }
+.tile { width: 46%; margin: 2%; flex-grow: 1; padding: 12px; border-radius: 16px; background-color: var(--navy-2); align-items: center; justify-content: center; }
+.tile__value { font-size: 36px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+.tile__label { color: var(--muted); -unity-text-align: middle-center; white-space: normal; }
+
+.list { flex-grow: 1; }
+.message { flex-direction: row; align-items: center; margin-bottom: 14px; flex-shrink: 0; }
+.message__text { flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin-right: 24px; }
+.message__body { white-space: normal; color: var(--text); }
+.message__reward { flex-direction: row; align-items: center; flex-shrink: 0; }
+.message__rewards { margin-right: 20px; }
+.message__claimed { color: var(--muted); min-width: 150px; -unity-text-align: middle-center; }
+.reward { flex-direction: row; align-items: center; height: 36px; }
+.reward__icon { width: 26px; height: 26px; margin-right: 8px; }
+.reward__value { font-size: 22px; -unity-font-definition: url("../Fonts/Barlow-Bold.ttf"); }
+
+/* Overlay */
+.test-badge { position: absolute; top: 4px; left: 50%; width: 300px; margin-left: -150px; align-items: center; }
+.test-badge__text { font-size: 16px; padding: 2px 12px; border-radius: 10px; color: #1B1200; background-color: #FFD45E; }
+.toast { position: absolute; left: 50%; bottom: 190px; width: 640px; margin-left: -320px; align-items: center; opacity: 0; translate: 0 16px; transition-property: opacity, translate; transition-duration: 0.18s; }
+.toast--on { opacity: 1; translate: 0 0; }
+.toast__text { padding: 14px 26px; border-radius: 16px; border-width: 2px; border-color: var(--gold); background-color: var(--ink); white-space: normal; -unity-text-align: middle-center; }
+.fatal { flex-grow: 1; align-items: center; justify-content: center; background-color: var(--ink); }
+.fatal__text { font-size: 26px; white-space: normal; -unity-text-align: middle-center; max-width: 70%; }
+
+/* Rarity colors */
+.rarity--common { background-color: #64748B; }
+.rarity--rare { background-color: #2563EB; }
+.rarity--epic { background-color: #7C3AED; }
+.rarity--legendary { background-color: #B45309; }
+.rarity--mythic { background-color: #BE123C; }
+
+/* Icons */
+.icon--settings { background-image: url("../Icons/settings.png"); }
+.icon--diamond { background-image: url("../Icons/diamond.png"); }
+.icon--gold { background-image: url("../Icons/gold.png"); }
+.icon--chest { background-image: url("../Icons/chest.png"); }
+.icon--daily { background-image: url("../Icons/daily.png"); }
+.icon--quests { background-image: url("../Icons/quests.png"); }
+.icon--battle { background-image: url("../Icons/battle.png"); }
+.icon--heroes { background-image: url("../Icons/heroes.png"); }
+.icon--inventory { background-image: url("../Icons/inventory.png"); }
+.icon--shop { background-image: url("../Icons/shop.png"); }
+.icon--arena { background-image: url("../Icons/arena.png"); }
+.icon--pass { background-image: url("../Icons/pass.png"); }
+.icon--inbox { background-image: url("../Icons/inbox.png"); }
+.icon--lock { background-image: url("../Icons/lock.png"); }
+.icon--events { background-image: url("../Icons/events.png"); }
+.icon--health { background-image: url("../Icons/health.png"); }
+.icon--attack { background-image: url("../Icons/attack.png"); }
+.icon--defense { background-image: url("../Icons/defense.png"); }
+.icon--check { background-image: url("../Icons/check.png"); }
+.icon--friends { background-image: url("../Icons/friends.png"); }
+.icon--left { background-image: url("../Icons/left.png"); }
+.icon--right { background-image: url("../Icons/right.png"); }
+.icon--plus { background-image: url("../Icons/plus.png"); }
+.icon--minus { background-image: url("../Icons/minus.png"); }
+.icon--class-warrior { background-image: url("../Icons/class-warrior.png"); }
+.icon--class-mage { background-image: url("../Icons/class-mage.png"); }
+.icon--class-archer { background-image: url("../Icons/class-archer.png"); }
+.icon--class-assassin { background-image: url("../Icons/class-assassin.png"); }
+.icon--class-tank { background-image: url("../Icons/class-tank.png"); }
+.icon--class-healer { background-image: url("../Icons/class-healer.png"); }
+.icon--gold { -unity-background-image-tint-color: var(--gold); }
+.icon--diamond { -unity-background-image-tint-color: var(--ice); }

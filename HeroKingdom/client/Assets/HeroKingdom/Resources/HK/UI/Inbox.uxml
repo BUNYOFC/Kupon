@@ -1,0 +1,9 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:VisualElement name="inbox" class="screen screen--panel">
+    <ui:VisualElement class="header">
+      <ui:Button name="back" class="round"><ui:VisualElement class="icon icon--left round__icon" /></ui:Button>
+      <ui:Label text="@inbox.title" class="header__title" />
+    </ui:VisualElement>
+    <ui:ScrollView name="inbox-list" class="list" mode="Vertical" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
+  </ui:VisualElement>
+</ui:UXML>

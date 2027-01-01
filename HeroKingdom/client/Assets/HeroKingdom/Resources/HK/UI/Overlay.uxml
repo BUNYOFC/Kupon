@@ -1,0 +1,6 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:VisualElement name="overlay" class="screen" picking-mode="Ignore">
+    <ui:VisualElement name="test-badge" class="test-badge" picking-mode="Ignore"><ui:Label text="@app.test_badge" class="test-badge__text" picking-mode="Ignore" /></ui:VisualElement>
+    <ui:VisualElement name="toast" class="toast" picking-mode="Ignore"><ui:Label name="toast-text" class="toast__text" picking-mode="Ignore" /></ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

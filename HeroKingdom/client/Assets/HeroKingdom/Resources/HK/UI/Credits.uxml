@@ -1,0 +1,9 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:VisualElement name="credits" class="screen screen--panel">
+    <ui:VisualElement class="header">
+      <ui:Button name="back" class="round"><ui:VisualElement class="icon icon--left round__icon" /></ui:Button>
+      <ui:Label text="@credits.title" class="header__title" />
+    </ui:VisualElement>
+    <ui:VisualElement class="card card--grow"><ui:Label text="@credits.body" class="message__body" /></ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>
